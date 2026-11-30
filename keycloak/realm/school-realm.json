@@ -1,0 +1,49 @@
+{
+  "realm": "school",
+  "displayName": "Maple Street School",
+  "enabled": true,
+  "sslRequired": "all",
+  "accessTokenLifespan": 300,
+  "clients": [
+    {
+      "clientId": "java-app",
+      "name": "Hall Pass web app (Java)",
+      "description": "Spring Boot web app. It logs in with a client certificate, not a password.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-x509",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "attributes": {
+        "x509.subjectdn": "CN=java-app,O=Maple Street School",
+        "x509.allow.regex.pattern.comparison": "false",
+        "x509.casubjectdn": "CN=Maple Street School Office CA,O=Maple Street School",
+        "tls.client.certificate.bound.access.tokens": "true"
+      }
+    },
+    {
+      "clientId": "go-app",
+      "name": "Certificate checker (Go)",
+      "description": "Small Go test program. It logs in with a client certificate, not a password.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-x509",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "attributes": {
+        "x509.subjectdn": "CN=go-app,O=Maple Street School",
+        "x509.allow.regex.pattern.comparison": "false",
+        "x509.casubjectdn": "CN=Maple Street School Office CA,O=Maple Street School",
+        "tls.client.certificate.bound.access.tokens": "true"
+      }
+    }
+  ]
+}

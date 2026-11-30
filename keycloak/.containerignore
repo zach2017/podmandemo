@@ -1,0 +1,6 @@
+# Files listed here are never sent to "podman build".
+# Private keys must not end up inside an image.
+certs/*.key
+certs/admin-password.txt
+README.md
+make-certs.sh

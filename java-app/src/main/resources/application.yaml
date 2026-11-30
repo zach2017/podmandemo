@@ -1,0 +1,50 @@
+# Settings for the Hall Pass web app.
+#
+# A value written like ${NAME:fallback} means:
+#   "use the environment variable NAME if it is set, otherwise use the fallback".
+# The fallbacks work when you run the app from this folder on your own computer.
+# The container image sets the environment variables instead.
+
+spring:
+  application:
+    name: hallpass
+
+  # Virtual threads: lets the app wait for Keycloak without tying up a "real" thread.
+  threads:
+    virtual:
+      enabled: true
+
+  # The SSL bundle named "keycloak" is the box of certificate files used
+  # whenever this app calls Keycloak.
+  ssl:
+    bundle:
+      pem:
+        keycloak:
+          keystore:
+            # Our ID card (public) and the secret that proves it is ours (private).
+            certificate: file:${CLIENT_CERT_FILE:certs/client.crt}
+            private-key: file:${CLIENT_KEY_FILE:certs/client.key}
+          truststore:
+            # The one stamp we trust when Keycloak shows us its certificate.
+            certificate: file:${CA_CERT_FILE:certs/ca.crt}
+
+server:
+  port: ${PORT:8080}
+  servlet:
+    session:
+      timeout: 15m
+      # Keep the session id in a cookie only, never in the web address.
+      tracking-modes: cookie
+      cookie:
+        # http-only: page scripts cannot read the cookie.
+        http-only: true
+        # same-site: other websites cannot send the cookie along with a POST.
+        same-site: lax
+
+keycloak:
+  base-url: ${KEYCLOAK_URL:https://localhost:8443}
+  realm: ${KEYCLOAK_REALM:school}
+  client-id: ${KEYCLOAK_CLIENT_ID:java-app}
+  ssl-bundle: keycloak
+  connect-timeout: 3s
+  read-timeout: 5s

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <!-- The CSRF token. app.js sends it along when the button is pressed, so the
+         server knows the press really came from this page. -->
+    <meta name="csrf-token" th:content="${_csrf.token}">
+    <meta name="csrf-header" th:content="${_csrf.headerName}">
+    <title>Hall pass office</title>
+    <link rel="preload" th:href="@{/fonts/patrick-hand-latin-400-normal.woff2}" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+    <script type="module" th:src="@{/js/app.js}"></script>
+</head>
+<body class="board min-h-dvh text-chalk antialiased">
+<main class="mx-auto flex max-w-md flex-col gap-9 px-5 py-10 sm:py-16">
+
+    <header>
+        <h1 class="font-hand text-5xl leading-none sm:text-6xl">Need a hall pass?</h1>
+        <p class="mt-4 text-lg leading-relaxed text-chalk-dim">
+            This app has no password. To get a pass, it shows the office its ID card.
+            The grown-up name for that card is a client certificate.
+        </p>
+    </header>
+
+    <!-- The blank slip. The next page shows it filled in. -->
+    <section aria-label="A blank hall pass"
+             class="relative -rotate-1 rounded-sm bg-slip px-5 pb-7 pt-6 text-print shadow-[0_18px_30px_-14px_rgb(0_0_0/0.65)]">
+        <span aria-hidden="true" class="absolute -top-3 left-1/2 h-6 w-24 -translate-x-1/2 rotate-2 bg-chalk/40"></span>
+        <div class="flex items-baseline justify-between gap-3 border-b-2 border-print/70 pb-2">
+            <h2 class="text-2xl font-black tracking-tight">Hall pass</h2>
+            <p class="text-sm font-medium">Maple Street School</p>
+        </div>
+        <dl class="mt-4 space-y-3">
+            <div>
+                <dt class="text-sm font-medium">Pass for</dt>
+                <dd class="slip-line"></dd>
+            </div>
+            <div>
+                <dt class="text-sm font-medium">Handed out by</dt>
+                <dd class="slip-line"></dd>
+            </div>
+            <div>
+                <dt class="text-sm font-medium">Good until</dt>
+                <dd class="slip-line"></dd>
+            </div>
+        </dl>
+    </section>
+
+    <div>
+        <button id="ask-button" type="button"
+                class="w-full cursor-pointer rounded-md bg-chalk px-5 py-3.5 text-lg font-semibold text-board-deep shadow-[0_4px_0_0_var(--color-board-deep)] transition-transform focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-slip active:translate-y-0.5 disabled:cursor-progress disabled:opacity-75">
+            Show ID card and ask for a pass
+        </button>
+        <p id="status" role="status" aria-live="polite"
+           class="mt-4 min-h-7 text-base text-chalk-dim data-[kind=error]:text-chalk-warn"></p>
+    </div>
+
+    <section aria-labelledby="steps-title">
+        <h2 id="steps-title" class="font-hand text-3xl leading-tight">What happens when you press the button</h2>
+        <ol class="mt-3 list-decimal space-y-2 pl-6 leading-relaxed text-chalk-dim marker:text-chalk">
+            <li>This app calls Keycloak (the office) and shows its ID card.</li>
+            <li>Keycloak checks two things: the card has the right stamp, and the name on it is on the list.</li>
+            <li>Keycloak hands back a token. That is the hall pass. It works for five minutes.</li>
+            <li>This page opens the pass so you can read it.</li>
+        </ol>
+    </section>
+
+</main>
+</body>
+</html>

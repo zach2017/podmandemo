@@ -1,0 +1,11 @@
+# Certificates and keys are made on your own computer by keycloak/make-certs.sh.
+# They must never be saved in git. Keys are secrets.
+**/certs/*
+!**/certs/.gitkeep
+
+# Things the builds make.
+java-app/node_modules/
+java-app/target/
+java-app/src/main/resources/static/css/
+java-app/src/main/resources/static/fonts/
+go-app/kc-cert-check

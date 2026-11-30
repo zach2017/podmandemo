@@ -1,0 +1,102 @@
+/*
+ * Styles for the Hall Pass web app.
+ *
+ * This file is the INPUT for Tailwind. Tailwind reads it, looks through the
+ * HTML and JavaScript files for class names such as "text-lg" or "bg-slip",
+ * and writes one small CSS file with only the classes we really use:
+ *
+ *   npm run build   ->   src/main/resources/static/css/app.css
+ */
+
+/* source(none) = do not guess where to look. We list the folders ourselves. */
+@import "tailwindcss" source(none);
+@source "../resources/templates";
+@source "../resources/static/js";
+
+/* The handwriting font. The file is copied in by copy-fonts.mjs. */
+@font-face {
+  font-family: "Patrick Hand";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/patrick-hand-latin-400-normal.woff2") format("woff2");
+}
+
+/*
+ * Our own colours and fonts. Each line here creates Tailwind classes.
+ * For example --color-slip gives us bg-slip, text-slip, border-slip ...
+ */
+@theme {
+  --color-board: #1e4638;       /* chalkboard green */
+  --color-board-deep: #15332a;  /* the board in shadow */
+  --color-chalk: #f3f6f1;       /* chalk white */
+  --color-chalk-dim: #c3d2c8;   /* chalk, wiped once */
+  --color-chalk-warn: #ffc7bd;  /* pink chalk, for problems */
+  --color-slip: #f4bd3a;        /* goldenrod paper */
+  --color-ink: #1c2a63;         /* blue ballpoint pen */
+  --color-print: #3a2e0f;       /* the printed words on the slip */
+  --color-stamp: #b3261e;       /* red office stamp */
+
+  --font-hand: "Patrick Hand", "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive;
+}
+
+@layer components {
+  /* The chalkboard behind everything, with two faint eraser smudges. */
+  .board {
+    background-color: var(--color-board);
+    background-image:
+      radial-gradient(ellipse 60% 40% at 15% 8%, rgb(255 255 255 / 0.07), transparent 70%),
+      radial-gradient(ellipse 55% 35% at 90% 55%, rgb(255 255 255 / 0.05), transparent 70%),
+      linear-gradient(180deg, transparent 40%, rgb(0 0 0 / 0.2) 100%);
+  }
+
+  /* A line on the slip that someone writes on. */
+  .slip-line {
+    min-height: 2.25rem;
+    border-bottom: 1.5px solid rgb(58 46 15 / 0.55);
+    font-family: var(--font-hand);
+    font-size: 1.5rem;
+    line-height: 1.25;
+    color: var(--color-ink);
+    overflow-wrap: anywhere;
+  }
+
+  /* The red rubber stamp from the office. */
+  .stamp {
+    display: inline-block;
+    padding: 0.15rem 0.65rem;
+    border: 3px solid currentColor;
+    border-radius: 0.375rem;
+    color: var(--color-stamp);
+    font-size: 1.05rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    rotate: -8deg;
+    opacity: 0.9;
+  }
+
+  /* When the pass has run out, the paper fades. */
+  .slip-expired {
+    filter: grayscale(0.9);
+  }
+
+  /* The stamp lands with a small thump, once. People who asked their device
+     for less motion get no animation. */
+  @media (prefers-reduced-motion: no-preference) {
+    .stamp {
+      animation: stamp-thump 420ms cubic-bezier(0.2, 1.4, 0.4, 1) 300ms both;
+    }
+  }
+}
+
+@keyframes stamp-thump {
+  from {
+    opacity: 0;
+    scale: 1.8;
+  }
+  to {
+    opacity: 0.9;
+    scale: 1;
+  }
+}

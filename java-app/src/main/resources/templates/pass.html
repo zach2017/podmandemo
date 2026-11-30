@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Your hall pass</title>
+    <link rel="preload" th:href="@{/fonts/patrick-hand-latin-400-normal.woff2}" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+    <script type="module" th:src="@{/js/app.js}"></script>
+</head>
+<body class="board min-h-dvh text-chalk antialiased">
+<main class="mx-auto flex max-w-md flex-col gap-9 px-5 py-10 sm:py-16">
+
+    <header>
+        <h1 class="font-hand text-5xl leading-none sm:text-6xl">The office said yes</h1>
+        <p class="mt-4 text-lg leading-relaxed text-chalk-dim">
+            Keycloak looked at this app's ID card and handed back the pass below.
+            Nobody typed a password.
+        </p>
+    </header>
+
+    <!-- The filled-in slip. Every value comes from the token Keycloak sent.
+         th:text escapes the value, so odd characters can never turn into HTML. -->
+    <section id="slip" aria-label="Your hall pass"
+             class="relative -rotate-1 rounded-sm bg-slip px-5 pb-7 pt-6 text-print shadow-[0_18px_30px_-14px_rgb(0_0_0/0.65)]">
+        <span aria-hidden="true" class="absolute -top-3 left-1/2 h-6 w-24 -translate-x-1/2 rotate-2 bg-chalk/40"></span>
+        <div class="flex items-baseline justify-between gap-3 border-b-2 border-print/70 pb-2">
+            <h2 class="text-2xl font-black tracking-tight">Hall pass</h2>
+            <p class="text-sm font-medium">Maple Street School</p>
+        </div>
+        <dl class="mt-4 space-y-3">
+            <div>
+                <dt class="text-sm font-medium">Pass for</dt>
+                <dd class="slip-line" th:text="${pass.clientId} ?: 'not written on the pass'">java-app</dd>
+            </div>
+            <div>
+                <dt class="text-sm font-medium">Signed in as</dt>
+                <dd class="slip-line" th:text="${pass.username} ?: 'not written on the pass'">service-account-java-app</dd>
+            </div>
+            <div>
+                <dt class="text-sm font-medium">Handed out by</dt>
+                <dd class="slip-line" th:text="${pass.issuer} ?: 'not written on the pass'">https://localhost:8443/realms/school</dd>
+            </div>
+            <div>
+                <dt class="text-sm font-medium">Good until</dt>
+                <dd class="slip-line">
+                    <!-- The server writes the exact time. app.js rewrites it in your local time. -->
+                    <time id="good-until" th:attr="datetime=${pass.expiresAt}" th:text="${pass.expiresAt}">2026-01-01T12:05:00Z</time>
+                </dd>
+            </div>
+            <div>
+                <dt class="text-sm font-medium">Pass number</dt>
+                <dd class="slip-line" th:text="${pass.tokenId} ?: 'not written on the pass'">1234-abcd</dd>
+            </div>
+            <div>
+                <dt class="text-sm font-medium">Tied to this ID card</dt>
+                <dd class="slip-line" th:if="${pass.boundToCertificate}">
+                    Yes. Card fingerprint starts <span th:text="${pass.shortThumbprint}">2vHuAV1MJm2t</span>
+                </dd>
+                <dd class="slip-line" th:unless="${pass.boundToCertificate}">No</dd>
+            </div>
+        </dl>
+        <p class="mt-6 text-right">
+            <span id="stamp" class="stamp">Office checked</span>
+        </p>
+    </section>
+
+    <div>
+        <p id="time-left" role="status" aria-live="off" class="min-h-7 font-hand text-3xl leading-tight"></p>
+        <p class="mt-2 leading-relaxed text-chalk-dim">
+            A pass runs out on purpose. If someone copies it, it soon stops working.
+        </p>
+        <a th:href="@{/}"
+           class="mt-6 block w-full rounded-md bg-chalk px-5 py-3.5 text-center text-lg font-semibold text-board-deep shadow-[0_4px_0_0_var(--color-board-deep)] transition-transform focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-slip active:translate-y-0.5">
+            Back to the start
+        </a>
+    </div>
+
+    <section aria-labelledby="card-title">
+        <h2 id="card-title" class="font-hand text-3xl leading-tight">The ID card this app showed</h2>
+        <dl class="mt-3 space-y-3 leading-relaxed">
+            <div>
+                <dt class="text-chalk-dim">Name on the card</dt>
+                <dd class="break-words" th:text="${pass.certificateSubject}">CN=java-app,O=Maple Street School</dd>
+            </div>
+            <div>
+                <dt class="text-chalk-dim">Card fingerprint</dt>
+                <dd class="break-all" th:text="${pass.certificateThumbprint}">2vHuAV1MJm2tr-Nu9gLNLbPWdYYfSYM4-ia0ZMfI5_g</dd>
+            </div>
+        </dl>
+    </section>
+
+</main>
+</body>
+</html>

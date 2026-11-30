@@ -1,0 +1,86 @@
+# Hall Pass web app: Java 25 + Spring Boot, with Tailwind CSS.
+#
+# Build (run ../keycloak/make-certs.sh first, the build copies two files it makes):
+#   podman build -t localhost/hallpass-java-app:latest .
+#
+# The PRIVATE key is NOT copied into this image. It is handed over when the
+# container starts, as a podman secret. See README.md for the full run command.
+#
+# The build has four stages. Think of a kitchen: each stage is a work table.
+# Only the last table's plate leaves the kitchen, so the image stays small.
+
+ARG NODE_IMAGE=docker.io/library/node:24-slim
+ARG MAVEN_IMAGE=docker.io/library/maven:3.10-eclipse-temurin-25
+ARG RUNTIME_IMAGE=docker.io/library/eclipse-temurin:25-jre
+
+# ---------------------------------------------------------------------------
+# Stage 1 "css": Tailwind reads the HTML and JS and writes one small CSS file.
+# ---------------------------------------------------------------------------
+FROM ${NODE_IMAGE} AS css
+WORKDIR /work
+
+# Install the exact tool versions written down in package-lock.json.
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+COPY src/main/frontend/ src/main/frontend/
+COPY src/main/resources/templates/ src/main/resources/templates/
+COPY src/main/resources/static/js/ src/main/resources/static/js/
+RUN npm run build
+
+# ---------------------------------------------------------------------------
+# Stage 2 "build": Maven compiles the Java code, runs the tests, makes a jar.
+# ---------------------------------------------------------------------------
+FROM ${MAVEN_IMAGE} AS build
+WORKDIR /work
+
+COPY pom.xml ./
+COPY src/ src/
+COPY --from=css /work/src/main/resources/static/css/ src/main/resources/static/css/
+COPY --from=css /work/src/main/resources/static/fonts/ src/main/resources/static/fonts/
+# "package" downloads the libraries, compiles, runs the tests and builds the jar.
+RUN mvn --batch-mode --no-transfer-progress package
+
+# ---------------------------------------------------------------------------
+# Stage 3 "extract": split the jar into layers (libraries, our own code).
+# Libraries change rarely, our code changes often. Keeping them apart means
+# a rebuild only has to replace the small part that changed.
+# ---------------------------------------------------------------------------
+FROM ${RUNTIME_IMAGE} AS extract
+WORKDIR /builder
+COPY --from=build /work/target/hallpass-*.jar application.jar
+RUN java -Djarmode=tools -jar application.jar extract --layers --destination extracted
+
+# ---------------------------------------------------------------------------
+# Stage 4: the image we actually run. It has Java to RUN programs (a "JRE"),
+# but no compiler, no Maven and no Node.
+# ---------------------------------------------------------------------------
+FROM ${RUNTIME_IMAGE}
+
+# A normal user for the app. Programs should not run as root (the "principal"
+# account that may do anything).
+RUN groupadd --gid 10001 app \
+ && useradd --uid 10001 --gid app --home-dir /application --no-create-home --shell /usr/sbin/nologin app
+
+WORKDIR /application
+COPY --from=extract /builder/extracted/dependencies/ ./
+COPY --from=extract /builder/extracted/spring-boot-loader/ ./
+COPY --from=extract /builder/extracted/snapshot-dependencies/ ./
+COPY --from=extract /builder/extracted/application/ ./
+
+# Public files only:
+#   ca.crt     = the stamp we trust when Keycloak shows its certificate
+#   client.crt = this app's own certificate (its ID card)
+COPY certs/ca.crt certs/client.crt /application/certs/
+
+# Where the app looks for its files. The key path is a podman secret.
+ENV CA_CERT_FILE=/application/certs/ca.crt \
+    CLIENT_CERT_FILE=/application/certs/client.crt \
+    CLIENT_KEY_FILE=/run/secrets/client.key \
+    KEYCLOAK_URL=https://localhost:8443
+
+USER 10001:10001
+EXPOSE 8080
+
+# MaxRAMPercentage: let Java use up to three quarters of the container's memory.
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "application.jar"]

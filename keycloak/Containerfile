@@ -1,0 +1,68 @@
+# Keycloak with HTTPS and client-certificate login (mutual TLS).
+#
+# Build (run ./make-certs.sh first, the build copies two files it makes):
+#   podman build -t localhost/hallpass-keycloak:latest .
+#
+# The PRIVATE key is NOT copied into this image. It is handed over when the
+# container starts, as a podman secret. See README.md for the full run command.
+
+ARG KEYCLOAK_VERSION=26.8.2
+
+# ---------------------------------------------------------------------------
+# Stage 1: "prep the kitchen".
+# Some Keycloak settings are baked in once with "kc.sh build" so the server
+# starts faster later. These are called build options.
+# ---------------------------------------------------------------------------
+FROM quay.io/keycloak/keycloak:${KEYCLOAK_VERSION} AS builder
+
+# dev-file  = a small built-in database. Fine for a demo, not for real life.
+# health    = adds a "are you ready?" web address on port 9000.
+# client-auth=request = "please show me your ID card if you have one".
+#   (The other choices: none = never ask, required = no card, no entry.)
+ENV KC_DB=dev-file \
+    KC_HEALTH_ENABLED=true \
+    KC_HTTPS_CLIENT_AUTH=request
+
+RUN /opt/keycloak/bin/kc.sh build
+
+# ---------------------------------------------------------------------------
+# Stage 2: the image we actually run.
+# ---------------------------------------------------------------------------
+FROM quay.io/keycloak/keycloak:${KEYCLOAK_VERSION}
+
+COPY --from=builder /opt/keycloak/ /opt/keycloak/
+
+# Public files only:
+#   server.crt = Keycloak's own certificate (the office door sign)
+#   ca.crt     = the CA certificate (the principal's stamp). A client
+#                certificate is only accepted if this CA signed it.
+# They stay owned by root, so the Keycloak user can read them but not change them.
+COPY certs/server.crt certs/ca.crt /opt/keycloak/conf/tls/
+
+# The list of who is allowed in: one realm ("school") with two clients.
+COPY realm/school-realm.json /opt/keycloak/data/import/school-realm.json
+
+# The same three build options as in stage 1, said again so that the running
+# server and the prepared build always agree.
+ENV KC_DB=dev-file \
+    KC_HEALTH_ENABLED=true \
+    KC_HTTPS_CLIENT_AUTH=request
+
+# Settings read every time the server starts.
+#   KC_HTTPS_CERTIFICATE_KEY_FILE points at a podman secret (see README.md).
+#   KC_HOSTNAME is the address people and apps use to reach Keycloak.
+ENV KC_HTTPS_CERTIFICATE_FILE=/opt/keycloak/conf/tls/server.crt \
+    KC_HTTPS_CERTIFICATE_KEY_FILE=/run/secrets/server.key \
+    KC_HTTPS_TRUST_STORE_FILE=/opt/keycloak/conf/tls/ca.crt \
+    KC_HOSTNAME=https://localhost:8443
+
+# 8443 = HTTPS. (9000 = health checks, only used inside the pod.)
+EXPOSE 8443
+
+# The base image already runs as a normal user (id 1000), not as root.
+ENTRYPOINT ["/opt/keycloak/bin/kc.sh"]
+
+# start         = production mode (HTTPS only, plain HTTP is switched off)
+# --optimized   = use the settings baked in by stage 1
+# --import-realm= load realm/school-realm.json the first time the server starts
+CMD ["start", "--optimized", "--import-realm"]

@@ -1,0 +1,51 @@
+# Small Go test program that logs in to Keycloak with a client certificate.
+#
+# Build (run ../keycloak/make-certs.sh first, the build copies two files it makes):
+#   podman build -t localhost/hallpass-go-app:latest .
+#
+# The PRIVATE key is NOT copied into this image. It is handed over when the
+# container starts, as a podman secret. See README.md for the full run command.
+
+ARG GO_VERSION=1.27
+
+# ---------------------------------------------------------------------------
+# Stage 1: the workshop. It has the Go compiler and all its tools.
+# ---------------------------------------------------------------------------
+FROM docker.io/library/golang:${GO_VERSION} AS build
+
+# CGO off = the finished program needs no other files to run.
+ENV CGO_ENABLED=0
+WORKDIR /src
+
+COPY go.mod ./
+COPY *.go ./
+
+# Check the code and run the tests. If a test fails, the build stops here.
+RUN go vet ./... && go test ./...
+
+# Build one small program file.
+RUN go build -trimpath -ldflags="-s -w" -o /out/kc-cert-check .
+
+# ---------------------------------------------------------------------------
+# Stage 2: the lunchbox we actually carry. "scratch" means completely empty:
+# no shell, no tools, nothing extra that could be attacked.
+# ---------------------------------------------------------------------------
+FROM scratch
+
+COPY --from=build /out/kc-cert-check /kc-cert-check
+
+# Public files only:
+#   ca.crt     = the stamp we trust when Keycloak shows its certificate
+#   client.crt = this app's own certificate (its ID card)
+COPY certs/ca.crt certs/client.crt /certs/
+
+# Where the program looks for its files. The key path is a podman secret.
+ENV CA_CERT_FILE=/certs/ca.crt \
+    CLIENT_CERT_FILE=/certs/client.crt \
+    CLIENT_KEY_FILE=/run/secrets/client.key \
+    KEYCLOAK_URL=https://localhost:8443
+
+# Run as a normal user (id 65532), never as root.
+USER 65532:65532
+
+ENTRYPOINT ["/kc-cert-check"]
