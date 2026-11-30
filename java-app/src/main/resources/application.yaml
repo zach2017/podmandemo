@@ -3,7 +3,9 @@
 # A value written like ${NAME:fallback} means:
 #   "use the environment variable NAME if it is set, otherwise use the fallback".
 # The fallbacks work when you run the app from this folder on your own computer.
-# The container image sets the environment variables instead.
+# The container image sets the environment variables instead:
+#   CERT_DIR = folder with the public certificate files (*.crt)
+#   KEY_DIR  = folder with the private key files (*.key)
 
 spring:
   application:
@@ -14,19 +16,36 @@ spring:
     virtual:
       enabled: true
 
-  # The SSL bundle named "keycloak" is the box of certificate files used
-  # whenever this app calls Keycloak.
+  # One SSL bundle per ID card. A bundle is a small box of certificate files:
+  #   keystore   = the card itself (public) and the secret that proves it is ours (private)
+  #   truststore = the one stamp we trust when Keycloak shows us its certificate
   ssl:
     bundle:
       pem:
-        keycloak:
+        admin:
           keystore:
-            # Our ID card (public) and the secret that proves it is ours (private).
-            certificate: file:${CLIENT_CERT_FILE:certs/client.crt}
-            private-key: file:${CLIENT_KEY_FILE:certs/client.key}
+            certificate: file:${CERT_DIR:certs}/admin.crt
+            private-key: file:${KEY_DIR:certs}/admin.key
           truststore:
-            # The one stamp we trust when Keycloak shows us its certificate.
-            certificate: file:${CA_CERT_FILE:certs/ca.crt}
+            certificate: file:${CERT_DIR:certs}/ca.crt
+        teacher:
+          keystore:
+            certificate: file:${CERT_DIR:certs}/teacher.crt
+            private-key: file:${KEY_DIR:certs}/teacher.key
+          truststore:
+            certificate: file:${CERT_DIR:certs}/ca.crt
+        student:
+          keystore:
+            certificate: file:${CERT_DIR:certs}/student.crt
+            private-key: file:${KEY_DIR:certs}/student.key
+          truststore:
+            certificate: file:${CERT_DIR:certs}/ca.crt
+        parent:
+          keystore:
+            certificate: file:${CERT_DIR:certs}/parent.crt
+            private-key: file:${KEY_DIR:certs}/parent.key
+          truststore:
+            certificate: file:${CERT_DIR:certs}/ca.crt
 
 server:
   port: ${PORT:8080}
@@ -44,7 +63,32 @@ server:
 keycloak:
   base-url: ${KEYCLOAK_URL:https://localhost:8443}
   realm: ${KEYCLOAK_REALM:school}
-  client-id: ${KEYCLOAK_CLIENT_ID:java-app}
-  ssl-bundle: keycloak
   connect-timeout: 3s
   read-timeout: 5s
+  # The ID cards this app holds. One button is shown for each, in this order.
+  #   id          short name, used in the web address and for the button
+  #   label       the word on the button
+  #   description one line under the label
+  #   client-id   the name Keycloak knows this card by
+  #   ssl-bundle  which box of certificate files (see spring.ssl.bundle above)
+  cards:
+    - id: admin
+      label: Admin
+      description: "The principal's card"
+      client-id: admin-card
+      ssl-bundle: admin
+    - id: teacher
+      label: Teacher
+      description: "A teacher's card"
+      client-id: teacher-card
+      ssl-bundle: teacher
+    - id: student
+      label: Student
+      description: "A student's card"
+      client-id: student-card
+      ssl-bundle: student
+    - id: parent
+      label: Parent
+      description: "A parent's card"
+      client-id: parent-card
+      ssl-bundle: parent

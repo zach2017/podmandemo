@@ -4,11 +4,31 @@
   "enabled": true,
   "sslRequired": "all",
   "accessTokenLifespan": 300,
+  "roles": {
+    "realm": [
+      {
+        "name": "admin",
+        "description": "Runs the school. Used by the principal's ID card."
+      },
+      {
+        "name": "teacher",
+        "description": "Teaches a class. Used by a teacher's ID card."
+      },
+      {
+        "name": "student",
+        "description": "Goes to class. Used by a student's ID card."
+      },
+      {
+        "name": "parent",
+        "description": "Visits the school. Used by a parent's ID card."
+      }
+    ]
+  },
   "clients": [
     {
-      "clientId": "java-app",
-      "name": "Hall Pass web app (Java)",
-      "description": "Spring Boot web app. It logs in with a client certificate, not a password.",
+      "clientId": "admin-card",
+      "name": "ID card: admin",
+      "description": "The ID card of the principal. Logs in with a client certificate, not a password.",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
@@ -18,8 +38,96 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "basic",
+        "roles",
+        "profile",
+        "service_account"
+      ],
+      "optionalClientScopes": [],
       "attributes": {
-        "x509.subjectdn": "CN=java-app,O=Maple Street School",
+        "x509.subjectdn": "CN=admin-card,O=Maple Street School",
+        "x509.allow.regex.pattern.comparison": "false",
+        "x509.casubjectdn": "CN=Maple Street School Office CA,O=Maple Street School",
+        "tls.client.certificate.bound.access.tokens": "true"
+      }
+    },
+    {
+      "clientId": "teacher-card",
+      "name": "ID card: teacher",
+      "description": "The ID card of a teacher. Logs in with a client certificate, not a password.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-x509",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "basic",
+        "roles",
+        "profile",
+        "service_account"
+      ],
+      "optionalClientScopes": [],
+      "attributes": {
+        "x509.subjectdn": "CN=teacher-card,O=Maple Street School",
+        "x509.allow.regex.pattern.comparison": "false",
+        "x509.casubjectdn": "CN=Maple Street School Office CA,O=Maple Street School",
+        "tls.client.certificate.bound.access.tokens": "true"
+      }
+    },
+    {
+      "clientId": "student-card",
+      "name": "ID card: student",
+      "description": "The ID card of a student. Logs in with a client certificate, not a password.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-x509",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "basic",
+        "roles",
+        "profile",
+        "service_account"
+      ],
+      "optionalClientScopes": [],
+      "attributes": {
+        "x509.subjectdn": "CN=student-card,O=Maple Street School",
+        "x509.allow.regex.pattern.comparison": "false",
+        "x509.casubjectdn": "CN=Maple Street School Office CA,O=Maple Street School",
+        "tls.client.certificate.bound.access.tokens": "true"
+      }
+    },
+    {
+      "clientId": "parent-card",
+      "name": "ID card: parent",
+      "description": "The ID card of a parent. Logs in with a client certificate, not a password.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-x509",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "basic",
+        "roles",
+        "profile",
+        "service_account"
+      ],
+      "optionalClientScopes": [],
+      "attributes": {
+        "x509.subjectdn": "CN=parent-card,O=Maple Street School",
         "x509.allow.regex.pattern.comparison": "false",
         "x509.casubjectdn": "CN=Maple Street School Office CA,O=Maple Street School",
         "tls.client.certificate.bound.access.tokens": "true"
@@ -28,7 +136,7 @@
     {
       "clientId": "go-app",
       "name": "Certificate checker (Go)",
-      "description": "Small Go test program. It logs in with a client certificate, not a password.",
+      "description": "Small Go test program. Logs in with a client certificate, not a password.",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
@@ -38,12 +146,85 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "basic",
+        "roles",
+        "profile",
+        "service_account"
+      ],
+      "optionalClientScopes": [],
       "attributes": {
         "x509.subjectdn": "CN=go-app,O=Maple Street School",
         "x509.allow.regex.pattern.comparison": "false",
         "x509.casubjectdn": "CN=Maple Street School Office CA,O=Maple Street School",
         "tls.client.certificate.bound.access.tokens": "true"
       }
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-admin-card",
+      "enabled": true,
+      "serviceAccountClientId": "admin-card",
+      "realmRoles": [
+        "admin"
+      ]
+    },
+    {
+      "username": "service-account-teacher-card",
+      "enabled": true,
+      "serviceAccountClientId": "teacher-card",
+      "realmRoles": [
+        "teacher"
+      ]
+    },
+    {
+      "username": "service-account-student-card",
+      "enabled": true,
+      "serviceAccountClientId": "student-card",
+      "realmRoles": [
+        "student"
+      ]
+    },
+    {
+      "username": "service-account-parent-card",
+      "enabled": true,
+      "serviceAccountClientId": "parent-card",
+      "realmRoles": [
+        "parent"
+      ]
+    },
+    {
+      "username": "service-account-go-app",
+      "enabled": true,
+      "serviceAccountClientId": "go-app",
+      "realmRoles": []
+    }
+  ],
+  "scopeMappings": [
+    {
+      "client": "admin-card",
+      "roles": [
+        "admin"
+      ]
+    },
+    {
+      "client": "teacher-card",
+      "roles": [
+        "teacher"
+      ]
+    },
+    {
+      "client": "student-card",
+      "roles": [
+        "student"
+      ]
+    },
+    {
+      "client": "parent-card",
+      "roles": [
+        "parent"
+      ]
     }
   ]
 }

@@ -1,4 +1,4 @@
-package com.example.hallpass.keycloak;
+package com.example.hallpass.card;
 
 import java.security.KeyStore;
 import java.security.KeyStoreException;
@@ -13,9 +13,9 @@ import java.util.Collections;
 import org.springframework.boot.ssl.SslBundle;
 
 /**
- * What we know about our own client certificate (our ID card).
+ * What we know about one client certificate (one ID card).
  *
- * @param subject    the name printed on the card, for example "CN=java-app,O=Maple Street School"
+ * @param subject    the name printed on the card, for example "CN=teacher-card,O=Maple Street School"
  * @param thumbprint the card's fingerprint: SHA-256 of the certificate, written as
  *                   Base64-URL without padding. Keycloak writes the same value into
  *                   the token as {@code cnf.x5t#S256}.
@@ -42,7 +42,7 @@ public record ClientCertificate(String subject, String thumbprint) {
         throw new IllegalStateException("The SSL bundle has no client certificate with a private key.");
     }
 
-    static ClientCertificate from(X509Certificate certificate) {
+    public static ClientCertificate from(X509Certificate certificate) {
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256").digest(certificate.getEncoded());
             String thumbprint = Base64.getUrlEncoder().withoutPadding().encodeToString(hash);

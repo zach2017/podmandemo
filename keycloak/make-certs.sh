@@ -5,7 +5,9 @@
 # Think of this script as the school's ID card printer:
 #   1. It makes the PRINCIPAL'S STAMP (the "CA").  Anything with this stamp is trusted.
 #   2. It makes a DOOR SIGN for the office (Keycloak's server certificate).
-#   3. It makes one ID CARD for each app (the client certificates).
+#   3. It makes four ID CARDS for the web app: admin, teacher, student, parent.
+#   4. It makes one ID CARD for the Go test program.
+#   (All ID cards are client certificates.)
 #
 # Every card comes as two files:
 #   *.crt = the card itself. Public. Fine to show anyone.
@@ -31,6 +33,10 @@ KEY_BITS="${KEY_BITS:-3072}"
 # Names Keycloak can be reached by. The door sign must list every one of them.
 SERVER_SANS="DNS:localhost,DNS:keycloak,IP:127.0.0.1,IP:::1"
 
+# The four ID cards the web app holds. Each one becomes a certificate named
+# "<role>-card", for example CN=teacher-card.
+CARDS=(admin teacher student parent)
+
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(dirname "$here")"
 kc_dir="$here/certs"
@@ -48,7 +54,7 @@ force=false
 case "${1:-}" in
   "") ;;
   --force) force=true ;;
-  -h|--help) sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,/^$/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) die "unknown option: $1 (try --help)" ;;
 esac
 
@@ -139,12 +145,14 @@ openssl req -x509 -newkey "rsa:$KEY_BITS" -nodes -sha256 -days "$DAYS_CA" \
 say "Making Keycloak's server certificate (the office door sign)"
 make_leaf server localhost server
 
-# ---------- 3. one ID card per app (client certificates) -------------------
+# ---------- 3. the ID cards (client certificates) --------------------------
 
-say "Making the Java app's client certificate (ID card)"
-make_leaf java-app java-app client
+for card in "${CARDS[@]}"; do
+  say "Making the $card ID card (client certificate $card-card)"
+  make_leaf "$card" "$card-card" client
+done
 
-say "Making the Go app's client certificate (ID card)"
+say "Making the Go test program's ID card (client certificate go-app)"
 make_leaf go-app go-app client
 
 # ---------- 4. hand the files out ------------------------------------------
@@ -156,14 +164,24 @@ say "Putting each file in the folder that needs it"
 cp "$work/ca.crt" "$work/ca.key" "$kc_dir/"
 cp "$work/server.crt" "$work/server.key" "$kc_dir/"
 
-# Each app gets: the CA cert (to check the door sign) and its own card + key.
+# The web app gets: the CA cert (to check the door sign) and the four cards
+# with their keys.
 cp "$work/ca.crt" "$java_dir/ca.crt"
-cp "$work/java-app.crt" "$java_dir/client.crt"
-cp "$work/java-app.key" "$java_dir/client.key"
+for card in "${CARDS[@]}"; do
+  cp "$work/$card.crt" "$java_dir/$card.crt"
+  cp "$work/$card.key" "$java_dir/$card.key"
+done
 
+# The Go test program gets: the CA cert and its own card with its key.
 cp "$work/ca.crt" "$go_dir/ca.crt"
 cp "$work/go-app.crt" "$go_dir/client.crt"
 cp "$work/go-app.key" "$go_dir/client.key"
+
+# It also gets a copy of the four cards WITHOUT their keys, so it can test
+# them too. Cards are public. The four keys stay in one place: java-app/certs.
+for card in "${CARDS[@]}"; do
+  cp "$work/$card.crt" "$go_dir/$card.crt"
+done
 
 # Certificates are public (anyone may read). Keys are private (only you).
 chmod 644 "$kc_dir"/*.crt "$java_dir"/*.crt "$go_dir"/*.crt
@@ -178,15 +196,20 @@ show() {
 say "Done. Here is who each certificate says it is:"
 show "CA (principal's stamp)" "$kc_dir/ca.crt"
 show "Keycloak (door sign)" "$kc_dir/server.crt"
-show "Java app (ID card)" "$java_dir/client.crt"
-show "Go app (ID card)" "$go_dir/client.crt"
+for card in "${CARDS[@]}"; do
+  show "$card ID card" "$java_dir/$card.crt"
+done
+show "Go test program ID card" "$go_dir/client.crt"
 
 cat <<EOF
 
 Files:
-  $kc_dir/      ca.crt  ca.key  server.crt  server.key
-  $java_dir/    ca.crt  client.crt  client.key
-  $go_dir/      ca.crt  client.crt  client.key
+  $kc_dir/
+      ca.crt  ca.key  server.crt  server.key
+  $java_dir/
+      ca.crt  and for each of ${CARDS[*]}:  <name>.crt  <name>.key
+  $go_dir/
+      ca.crt  client.crt  client.key  and  <name>.crt for each of the four cards
 
 The names above must match realm/school-realm.json, or Keycloak will say "I don't know you".
 Leaf certificates are good for $DAYS_LEAF days. The CA is good for $DAYS_CA days.

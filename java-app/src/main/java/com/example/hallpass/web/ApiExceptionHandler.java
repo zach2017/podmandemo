@@ -1,6 +1,7 @@
 package com.example.hallpass.web;
 
 import com.example.hallpass.keycloak.KeycloakException;
+import com.example.hallpass.pass.UnknownCardException;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -21,6 +22,14 @@ class ApiExceptionHandler {
     ProblemDetail keycloakProblem(KeycloakException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, ex.getMessage());
         problem.setTitle("No hall pass");
+        return problem;
+    }
+
+    /** 404 "Not Found" = "there is no such thing here." */
+    @ExceptionHandler(UnknownCardException.class)
+    ProblemDetail unknownCard(UnknownCardException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setTitle("No such ID card");
         return problem;
     }
 }

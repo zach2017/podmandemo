@@ -69,14 +69,19 @@ COPY --from=extract /builder/extracted/snapshot-dependencies/ ./
 COPY --from=extract /builder/extracted/application/ ./
 
 # Public files only:
-#   ca.crt     = the stamp we trust when Keycloak shows its certificate
-#   client.crt = this app's own certificate (its ID card)
-COPY certs/ca.crt certs/client.crt /application/certs/
+#   ca.crt         = the stamp we trust when Keycloak shows its certificate
+#   the other four = the app's four ID cards (admin, teacher, student, parent)
+COPY certs/ca.crt \
+     certs/admin.crt certs/teacher.crt certs/student.crt certs/parent.crt \
+     /application/certs/
 
-# Where the app looks for its files. The key path is a podman secret.
-ENV CA_CERT_FILE=/application/certs/ca.crt \
-    CLIENT_CERT_FILE=/application/certs/client.crt \
-    CLIENT_KEY_FILE=/run/secrets/client.key \
+# Where the app looks for its files.
+#   CERT_DIR = the public certificates copied in above
+#   KEY_DIR  = the four private keys. They are NOT in the image. Podman puts
+#              them here as secrets when the container starts:
+#              /run/secrets/admin.key, teacher.key, student.key, parent.key
+ENV CERT_DIR=/application/certs \
+    KEY_DIR=/run/secrets \
     KEYCLOAK_URL=https://localhost:8443
 
 USER 10001:10001

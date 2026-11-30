@@ -117,11 +117,21 @@ func fakeToken(t *testing.T, payload map[string]any) string {
 	return enc([]byte(`{"alg":"RS256","typ":"JWT"}`)) + "." + enc(body) + "." + enc([]byte("not-a-real-signature"))
 }
 
+// rolesOnTheList is the pretend Keycloak's list: which card has which role.
+// A card that is not listed here (like go-app) has no role.
+var rolesOnTheList = map[string][]string{
+	"admin-card":   {"admin"},
+	"teacher-card": {"teacher"},
+	"student-card": {"student"},
+	"parent-card":  {"parent"},
+}
+
 // startFakeKeycloak starts an HTTPS server that behaves like Keycloak's token
 // endpoint with "https-client-auth=request":
 //   - it asks for a client certificate but lets you connect without one,
 //   - a certificate from an unknown CA is refused during the TLS handshake,
-//   - the certificate's name (CN) must equal the client_id in the form.
+//   - the certificate's name (CN) must equal the client_id in the form,
+//   - the token carries the roles of that client.
 func startFakeKeycloak(t *testing.T, ca *testCA) *httptest.Server {
 	t.Helper()
 
@@ -153,7 +163,7 @@ func startFakeKeycloak(t *testing.T, ca *testCA) *httptest.Server {
 
 		sum := sha256.Sum256(r.TLS.PeerCertificates[0].Raw)
 		now := time.Now().Unix()
-		token := fakeToken(t, map[string]any{
+		payload := map[string]any{
 			"iss":                "https://" + r.Host + "/realms/school",
 			"sub":                "11111111-2222-3333-4444-555555555555",
 			"azp":                clientID,
@@ -163,7 +173,12 @@ func startFakeKeycloak(t *testing.T, ca *testCA) *httptest.Server {
 			"iat":                now,
 			"exp":                now + 300,
 			"cnf":                map[string]string{"x5t#S256": base64.RawURLEncoding.EncodeToString(sum[:])},
-		})
+		}
+		// Like Keycloak, leave the whole "realm_access" part out when there is no role.
+		if roles, ok := rolesOnTheList[clientID]; ok {
+			payload["realm_access"] = map[string]any{"roles": roles}
+		}
+		token := fakeToken(t, payload)
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"access_token": token,
 			"token_type":   "Bearer",
@@ -204,20 +219,28 @@ func newTestSetup(t *testing.T) *testSetup {
 	ca := newTestCA(t, "Test School CA")
 	srv := startFakeKeycloak(t, ca)
 	dir := t.TempDir()
-	cert, key := ca.issue(t, "go-app", x509.ExtKeyUsageClientAuth)
-	return &testSetup{
+	s := &testSetup{
 		ca:  ca,
 		dir: dir,
 		cfg: Config{
-			BaseURL:  srv.URL,
-			Realm:    "school",
-			ClientID: "go-app",
-			CertFile: writeFile(t, dir, "client.crt", cert),
-			KeyFile:  writeFile(t, dir, "client.key", key),
-			CAFile:   writeFile(t, dir, "ca.crt", ca.pem),
-			Timeout:  5 * time.Second,
+			BaseURL: srv.URL,
+			Realm:   "school",
+			CAFile:  writeFile(t, dir, "ca.crt", ca.pem),
+			Timeout: 5 * time.Second,
 		},
 	}
+	s.useCard(t, "go-app")
+	return s
+}
+
+// useCard makes a fresh certificate with the given name and switches the
+// settings over to it, the way demo.sh switches between ID cards.
+func (s *testSetup) useCard(t *testing.T, clientID string) {
+	t.Helper()
+	cert, key := s.ca.issue(t, clientID, x509.ExtKeyUsageClientAuth)
+	s.cfg.ClientID = clientID
+	s.cfg.CertFile = writeFile(t, s.dir, clientID+".crt", cert)
+	s.cfg.KeyFile = writeFile(t, s.dir, clientID+".key", key)
 }
 
 func mustCheck(t *testing.T, cfg Config) (*Report, error) {
@@ -262,6 +285,77 @@ func TestCheckSucceedsWithTrustedClientCertificate(t *testing.T) {
 	}
 	if report.TLS.Version != "TLS 1.3" {
 		t.Errorf("expected TLS 1.3, got %q", report.TLS.Version)
+	}
+}
+
+func TestEachCardGetsItsOwnRole(t *testing.T) {
+	s := newTestSetup(t)
+
+	for clientID, wantRoles := range rolesOnTheList {
+		s.useCard(t, clientID)
+		report, err := mustCheck(t, s.cfg)
+		if err != nil {
+			t.Fatalf("%s: expected success, got error: %v", clientID, err)
+		}
+		if strings.Join(report.Token.Roles, ",") != strings.Join(wantRoles, ",") {
+			t.Errorf("%s: roles = %v, want %v", clientID, report.Token.Roles, wantRoles)
+		}
+		if report.Token.ClientID != clientID {
+			t.Errorf("%s: token is for %q", clientID, report.Token.ClientID)
+		}
+	}
+}
+
+func TestCardWithoutRoleReportsAnEmptyList(t *testing.T) {
+	s := newTestSetup(t) // go-app has no role
+
+	report, err := mustCheck(t, s.cfg)
+	if err != nil {
+		t.Fatalf("expected success, got error: %v", err)
+	}
+	if report.Token.Roles == nil || len(report.Token.Roles) != 0 {
+		t.Errorf("roles should be an empty list, got %#v", report.Token.Roles)
+	}
+	out, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), `"roles":[]`) {
+		t.Errorf("JSON should say \"roles\":[] and not null: %s", out)
+	}
+}
+
+func TestStudentCardCannotGetAnAdminPass(t *testing.T) {
+	s := newTestSetup(t)
+	s.useCard(t, "student-card")
+	s.cfg.ClientID = "admin-card" // the card says student, the request says admin
+
+	_, err := mustCheck(t, s.cfg)
+	if err == nil || !strings.Contains(err.Error(), "invalid_client") {
+		t.Fatalf("expected an invalid_client error, got: %v", err)
+	}
+}
+
+func TestBriefOutputIsOneLineWithTheRole(t *testing.T) {
+	s := newTestSetup(t)
+	s.useCard(t, "teacher-card")
+	args := []string{
+		"-brief",
+		"-url", s.cfg.BaseURL,
+		"-client-id", s.cfg.ClientID,
+		"-cert", s.cfg.CertFile,
+		"-key", s.cfg.KeyFile,
+		"-ca", s.cfg.CAFile,
+	}
+	var stdout, stderr bytes.Buffer
+
+	code := run(context.Background(), args, func(string) string { return "" }, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("exit code %d, stderr: %s", code, stderr.String())
+	}
+	want := "ok  client=teacher-card  roles=teacher  tied-to-card=yes  expires-in=300s\n"
+	if stdout.String() != want {
+		t.Errorf("brief output = %q, want %q", stdout.String(), want)
 	}
 }
 

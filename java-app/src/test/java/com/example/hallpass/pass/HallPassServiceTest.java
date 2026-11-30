@@ -1,12 +1,17 @@
 package com.example.hallpass.pass;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
 
-import com.example.hallpass.keycloak.ClientCertificate;
+import com.example.hallpass.card.CardWallet;
+import com.example.hallpass.card.ClientCertificate;
+import com.example.hallpass.card.IdCard;
 import com.example.hallpass.keycloak.TestTokens;
 import com.example.hallpass.keycloak.TokenClaimsReader;
 import com.example.hallpass.keycloak.TokenClient;
@@ -22,71 +27,112 @@ class HallPassServiceTest {
 
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final TokenClaimsReader reader = new TokenClaimsReader(JsonMapper.builder().build());
-    private final ClientCertificate ourCertificate =
-            new ClientCertificate("CN=java-app,O=Maple Street School", "our-fingerprint");
 
-    private HallPass passFor(String tokenJson) {
-        // A pretend Keycloak: it always hands back the same token.
-        TokenClient pretendKeycloak = () -> new TokenResponse(TestTokens.jwt(tokenJson), "Bearer", 300, "profile email");
-        return new HallPassService(pretendKeycloak, reader, ourCertificate, clock).requestPass();
+    // A wallet with two pretend cards. No certificate files are needed.
+    private final IdCard teacherCard = new IdCard("teacher", "Teacher", "A teacher's card", "teacher-card",
+            new ClientCertificate("CN=teacher-card,O=Maple Street School", "teacher-fingerprint"));
+    private final IdCard studentCard = new IdCard("student", "Student", "A student's card", "student-card",
+            new ClientCertificate("CN=student-card,O=Maple Street School", "student-fingerprint"));
+    private final CardWallet wallet = new CardWallet(List.of(teacherCard, studentCard));
+
+    /** Builds a service whose pretend Keycloak always hands back a token with this content. */
+    private HallPassService serviceAnswering(String tokenJson) {
+        TokenClient pretendKeycloak = card -> new TokenResponse(TestTokens.jwt(tokenJson), "Bearer", 300, "profile");
+        return new HallPassService(wallet, pretendKeycloak, reader, clock);
     }
 
     @Test
     void buildsAPassFromTheToken() {
-        HallPass pass = passFor("""
+        HallPass pass = serviceAnswering("""
                 {
                   "iss": "https://localhost:8443/realms/school",
-                  "client_id": "java-app",
-                  "preferred_username": "service-account-java-app",
-                  "jti": "pass-number-7",
+                  "client_id": "teacher-card",
+                  "preferred_username": "service-account-teacher-card",
                   "iat": 1767268800,
                   "exp": 1767269100,
-                  "cnf": { "x5t#S256": "our-fingerprint" }
+                  "cnf": { "x5t#S256": "teacher-fingerprint" },
+                  "realm_access": { "roles": ["teacher"] }
                 }
-                """);
+                """).requestPass("teacher");
 
-        assertThat(pass.clientId()).isEqualTo("java-app");
-        assertThat(pass.username()).isEqualTo("service-account-java-app");
+        assertThat(pass.cardLabel()).isEqualTo("Teacher");
+        assertThat(pass.clientId()).isEqualTo("teacher-card");
+        assertThat(pass.username()).isEqualTo("service-account-teacher-card");
+        assertThat(pass.roles()).isEqualTo(List.of("teacher"));
+        assertThat(pass.rolesText()).isEqualTo("teacher");
         assertThat(pass.issuer()).isEqualTo("https://localhost:8443/realms/school");
-        assertThat(pass.scope()).isEqualTo("profile email");
-        assertThat(pass.tokenType()).isEqualTo("Bearer");
-        assertThat(pass.tokenId()).isEqualTo("pass-number-7");
         assertThat(pass.issuedAt()).isEqualTo(Instant.parse("2026-01-01T12:00:00Z"));
         assertThat(pass.expiresAt()).isEqualTo(Instant.parse("2026-01-01T12:05:00Z"));
-        assertThat(pass.certificateSubject()).isEqualTo("CN=java-app,O=Maple Street School");
+        assertThat(pass.certificateSubject()).isEqualTo("CN=teacher-card,O=Maple Street School");
         assertThat(pass.boundToCertificate()).isTrue();
     }
 
     @Test
-    void passIsNotTiedToOurCertificateWhenTheFingerprintsDiffer() {
-        HallPass pass = passFor("{\"azp\":\"java-app\",\"cnf\":{\"x5t#S256\":\"someone-elses-fingerprint\"}}");
+    void showsTheCardThatBelongsToTheButton() {
+        // Remember which card the service handed to the pretend Keycloak.
+        List<String> shownCards = new ArrayList<>();
+        TokenClient pretendKeycloak = card -> {
+            shownCards.add(card.clientId());
+            return new TokenResponse(TestTokens.jwt("{\"azp\":\"" + card.clientId() + "\"}"), "Bearer", 300, "profile");
+        };
+        HallPassService service = new HallPassService(wallet, pretendKeycloak, reader, clock);
+
+        service.requestPass("student");
+        service.requestPass("teacher");
+
+        assertThat(shownCards).isEqualTo(List.of("student-card", "teacher-card"));
+    }
+
+    @Test
+    void doorsFollowTheRoleInTheTokenNotTheButton() {
+        // The student button is pressed, but the token says "teacher".
+        // The doors must follow the token.
+        HallPass pass = serviceAnswering("{\"azp\":\"student-card\",\"realm_access\":{\"roles\":[\"teacher\"]}}")
+                .requestPass("student");
+
+        assertThat(pass.roles()).isEqualTo(List.of("teacher"));
+        assertThat(pass.doors()).isEqualTo(Door.check(List.of("teacher")));
+    }
+
+    @Test
+    void aTokenWithoutRolesOpensNoDoor() {
+        HallPass pass = serviceAnswering("{\"azp\":\"student-card\"}").requestPass("student");
+
+        assertThat(pass.roles()).isEqualTo(List.of());
+        assertThat(pass.rolesText()).isEqualTo("none");
+        assertThat(pass.doors().stream().noneMatch(DoorAccess::open)).isTrue();
+    }
+
+    @Test
+    void passIsNotTiedToTheCardWhenTheFingerprintsDiffer() {
+        HallPass pass = serviceAnswering("{\"azp\":\"teacher-card\",\"cnf\":{\"x5t#S256\":\"student-fingerprint\"}}")
+                .requestPass("teacher");
 
         assertThat(pass.boundToCertificate()).isFalse();
     }
 
     @Test
-    void passIsNotTiedToOurCertificateWhenTheTokenHasNoFingerprint() {
-        HallPass pass = passFor("{\"azp\":\"java-app\"}");
+    void passIsNotTiedToTheCardWhenTheTokenHasNoFingerprint() {
+        HallPass pass = serviceAnswering("{\"azp\":\"teacher-card\"}").requestPass("teacher");
 
         assertThat(pass.boundToCertificate()).isFalse();
     }
 
     @Test
     void fallsBackToOtherFactsWhenSomeAreMissing() {
-        HallPass pass = passFor("{\"azp\":\"java-app\"}");
+        HallPass pass = serviceAnswering("{\"azp\":\"teacher-card\"}").requestPass("teacher");
 
         // No client_id claim: use azp. No exp claim: use "now + expires_in".
-        assertThat(pass.clientId()).isEqualTo("java-app");
+        assertThat(pass.clientId()).isEqualTo("teacher-card");
         assertThat(pass.issuedAt()).isEqualTo(NOW);
         assertThat(pass.expiresAt()).isEqualTo(NOW.plusSeconds(300));
     }
 
     @Test
-    void shortThumbprintShowsOnlyTheFirstTwelveLetters() {
-        HallPass pass = new HallPass("java-app", null, null, null, "Bearer", null, NOW, NOW,
-                "CN=java-app", "2vHuAV1MJm2tr-Nu9gLNLbPWdYYfSYM4", true);
+    void refusesACardThatIsNotInTheWallet() {
+        HallPassService service = serviceAnswering("{}");
 
-        assertThat(pass.shortThumbprint()).isEqualTo("2vHuAV1MJm2t");
+        assertThatThrownBy(() -> service.requestPass("janitor")).isInstanceOf(UnknownCardException.class);
     }
 
     @Test

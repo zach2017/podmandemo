@@ -1,11 +1,11 @@
 // Script for both pages. Plain JavaScript, no libraries.
 //
-// Start page: makes the button work.
+// Start page: makes the four ID card buttons work.
 // Pass page:  shows the end time in your local time and counts down.
 
-const askButton = document.querySelector('#ask-button');
-if (askButton) {
-  setUpAskButton(askButton);
+const cardButtons = [...document.querySelectorAll('button[data-card]')];
+if (cardButtons.length > 0) {
+  setUpCardButtons(cardButtons);
 }
 
 const goodUntil = document.querySelector('#good-until');
@@ -15,41 +15,51 @@ if (goodUntil) {
 
 // ---------- start page ------------------------------------------------------
 
-function setUpAskButton(button) {
+function setUpCardButtons(buttons) {
   const status = document.querySelector('#status');
-  const idleLabel = button.textContent;
 
   const say = (text, kind) => {
     status.textContent = text;
     status.dataset.kind = kind;
   };
 
-  button.addEventListener('click', async () => {
-    // Switch the button off while we wait, so a double click asks only once.
-    button.disabled = true;
-    button.textContent = 'Showing ID card…';
-    say('Asking the office. One moment.', 'info');
-
-    try {
-      const response = await fetch('/api/hall-pass', {
-        method: 'POST',
-        headers: requestHeaders(),
-        credentials: 'same-origin',
-      });
-
-      if (response.ok) {
-        say('The office said yes. Opening your pass.', 'info');
-        window.location.assign('/pass');
-        return;
-      }
-      say(await problemText(response), 'error');
-    } catch {
-      say('This page could not reach the app. Check that it is still running, then try again.', 'error');
+  // While we wait, every button is switched off, so only one card is shown at a time.
+  const setBusy = (busy) => {
+    for (const button of buttons) {
+      button.disabled = busy;
     }
+  };
 
-    button.disabled = false;
-    button.textContent = idleLabel;
-  });
+  for (const button of buttons) {
+    button.addEventListener('click', async () => {
+      const card = button.dataset.card; // for example "teacher"
+      const label = button.dataset.label ?? card; // for example "Teacher"
+
+      setBusy(true);
+      say(`Showing the ${label} card to the office. One moment.`, 'info');
+
+      try {
+        const response = await fetch(`/api/hall-pass/${encodeURIComponent(card)}`, {
+          method: 'POST',
+          headers: requestHeaders(),
+          credentials: 'same-origin',
+        });
+
+        if (response.ok) {
+          say('The office said yes. Opening the pass.', 'info');
+          window.location.assign('/pass');
+          return;
+        }
+        say(await problemText(response), 'error');
+      } catch {
+        say('This page could not reach the app. Check that it is still running, then try again.', 'error');
+      }
+
+      setBusy(false);
+      // Put the keyboard focus back where it was, so keyboard users are not lost.
+      button.focus();
+    });
+  }
 }
 
 // The server put a one-time CSRF token into the page (two <meta> tags).

@@ -36,6 +36,7 @@
   --color-ink: #1c2a63;         /* blue ballpoint pen */
   --color-print: #3a2e0f;       /* the printed words on the slip */
   --color-stamp: #b3261e;       /* red office stamp */
+  --color-plum: #7a3b69;        /* the parent card's stripe */
 
   --font-hand: "Patrick Hand", "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive;
 }
@@ -48,6 +49,45 @@
       radial-gradient(ellipse 60% 40% at 15% 8%, rgb(255 255 255 / 0.07), transparent 70%),
       radial-gradient(ellipse 55% 35% at 90% 55%, rgb(255 255 255 / 0.05), transparent 70%),
       linear-gradient(180deg, transparent 40%, rgb(0 0 0 / 0.2) 100%);
+  }
+
+  /*
+   * An ID card button. Each card has its own stripe colour. The colour is only
+   * decoration: the word on the card says which one it is.
+   */
+  .id-card {
+    --card-color: var(--color-chalk-dim);
+  }
+  .id-card[data-card="admin"] {
+    --card-color: var(--color-stamp);
+  }
+  .id-card[data-card="teacher"] {
+    --card-color: var(--color-ink);
+  }
+  .id-card[data-card="student"] {
+    --card-color: var(--color-slip);
+  }
+  .id-card[data-card="parent"] {
+    --card-color: var(--color-plum);
+  }
+
+  /* The stripe across the top of an ID card, with the slot for the neck strap. */
+  .id-card-band {
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 1.75rem;
+    background-color: var(--card-color);
+  }
+  .id-card-band::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 2.25rem;
+    height: 0.4rem;
+    translate: -50% -50%;
+    border-radius: 999px;
+    background-color: var(--color-board-deep);
   }
 
   /* A line on the slip that someone writes on. */

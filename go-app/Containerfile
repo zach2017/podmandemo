@@ -36,8 +36,11 @@ COPY --from=build /out/kc-cert-check /kc-cert-check
 
 # Public files only:
 #   ca.crt     = the stamp we trust when Keycloak shows its certificate
-#   client.crt = this app's own certificate (its ID card)
-COPY certs/ca.crt certs/client.crt /certs/
+#   client.crt = this program's own certificate (its ID card)
+#   the other four = the web app's ID cards, so this program can test them too
+COPY certs/ca.crt certs/client.crt \
+     certs/admin.crt certs/teacher.crt certs/student.crt certs/parent.crt \
+     /certs/
 
 # Where the program looks for its files. The key path is a podman secret.
 ENV CA_CERT_FILE=/certs/ca.crt \

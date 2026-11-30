@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strings"
 	"time"
 )
@@ -121,6 +122,9 @@ type claims struct {
 	Confirm   struct {
 		Thumbprint string `json:"x5t#S256"`
 	} `json:"cnf"`
+	RealmAccess struct {
+		Roles []string `json:"roles"`
+	} `json:"realm_access"`
 }
 
 // Report is what the program prints at the end. It never contains the token
@@ -136,15 +140,16 @@ type Report struct {
 		ClientCertExpires string `json:"client_cert_expires"`
 	} `json:"tls"`
 	Token struct {
-		Type             string `json:"type"`
-		ExpiresInSeconds int64  `json:"expires_in_seconds"`
-		Scope            string `json:"scope,omitempty"`
-		ID               string `json:"id,omitempty"`
-		Issuer           string `json:"issuer,omitempty"`
-		ClientID         string `json:"client_id,omitempty"`
-		Username         string `json:"username,omitempty"`
-		IssuedAt         string `json:"issued_at,omitempty"`
-		ExpiresAt        string `json:"expires_at,omitempty"`
+		Type             string   `json:"type"`
+		ExpiresInSeconds int64    `json:"expires_in_seconds"`
+		Scope            string   `json:"scope,omitempty"`
+		ID               string   `json:"id,omitempty"`
+		Issuer           string   `json:"issuer,omitempty"`
+		ClientID         string   `json:"client_id,omitempty"`
+		Username         string   `json:"username,omitempty"`
+		Roles            []string `json:"roles"`
+		IssuedAt         string   `json:"issued_at,omitempty"`
+		ExpiresAt        string   `json:"expires_at,omitempty"`
 	} `json:"token"`
 	CertificateBinding struct {
 		OurThumbprint   string `json:"our_certificate_thumbprint"`
@@ -224,6 +229,9 @@ func (c *Client) Check(ctx context.Context) (*Report, error) {
 	report.Token.Issuer = cl.Issuer
 	report.Token.ClientID = firstNonEmpty(cl.ClientID, cl.Party)
 	report.Token.Username = cl.Username
+	// The roles Keycloak wrote into the token. An empty list means "no role".
+	report.Token.Roles = append([]string{}, cl.RealmAccess.Roles...)
+	sort.Strings(report.Token.Roles)
 	report.Token.IssuedAt = unixToRFC3339(cl.IssuedAt)
 	report.Token.ExpiresAt = unixToRFC3339(cl.ExpiresAt)
 
@@ -254,6 +262,20 @@ func readClaims(token string) (*claims, error) {
 		return nil, fmt.Errorf("could not read the facts inside the token: %w", err)
 	}
 	return &cl, nil
+}
+
+// Brief squeezes the report into one line, for quick checks of many cards.
+func (r *Report) Brief() string {
+	roles := "(none)"
+	if len(r.Token.Roles) > 0 {
+		roles = strings.Join(r.Token.Roles, ",")
+	}
+	tied := "no"
+	if r.CertificateBinding.Bound {
+		tied = "yes"
+	}
+	return fmt.Sprintf("ok  client=%s  roles=%s  tied-to-card=%s  expires-in=%ds",
+		r.Token.ClientID, roles, tied, r.Token.ExpiresInSeconds)
 }
 
 func firstNonEmpty(values ...string) string {

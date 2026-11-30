@@ -1,5 +1,6 @@
 package com.example.hallpass.web;
 
+import com.example.hallpass.card.CardWallet;
 import com.example.hallpass.pass.HallPass;
 
 import org.springframework.stereotype.Controller;
@@ -16,14 +17,21 @@ class PageController {
     /** Name under which the pass is kept in the visitor's session. */
     static final String PASS_SESSION_KEY = "hallPass";
 
-    /** The start page with the button. */
+    private final CardWallet wallet;
+
+    PageController(CardWallet wallet) {
+        this.wallet = wallet;
+    }
+
+    /** The start page: one button for every ID card in the wallet. */
     @GetMapping("/")
-    String home() {
+    String home(Model model) {
+        model.addAttribute("cards", wallet.all());
         return "index";
     }
 
     /**
-     * The hall pass page. It only shows up after the button worked.
+     * The hall pass page. It only shows up after a button worked.
      * No pass in the session yet? Back to the start page.
      */
     @GetMapping("/pass")

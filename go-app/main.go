@@ -1,7 +1,8 @@
 // kc-cert-check is a tiny test program.
 //
 // It walks up to Keycloak, shows a client certificate (an ID card), asks for
-// a token (a hall pass), and prints what it learned as JSON.
+// a token (a hall pass), and prints what it learned as JSON: who the pass is
+// for, which roles it carries, and when it runs out.
 //
 // Exit code 0 means "it worked". Anything else means "it did not".
 package main
@@ -28,7 +29,7 @@ func main() {
 
 // run is the real main. It is a separate function so the tests can call it.
 func run(ctx context.Context, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
-	cfg, err := parseConfig(args, getenv, stderr)
+	cfg, brief, err := parseConfig(args, getenv, stderr)
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -53,6 +54,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		return 1
 	}
 
+	if brief {
+		fmt.Fprintln(stdout, report.Brief())
+		return 0
+	}
+
 	enc := json.NewEncoder(stdout)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(report); err != nil {
@@ -64,7 +70,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 
 // parseConfig reads settings. A command-line flag wins over an environment
 // variable, and an environment variable wins over the built-in default.
-func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (Config, error) {
+// The second result says whether to print one short line instead of JSON.
+func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (Config, bool, error) {
 	env := func(key, fallback string) string {
 		if v := getenv(key); v != "" {
 			return v
@@ -73,6 +80,7 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (C
 	}
 
 	var cfg Config
+	var brief bool
 	fs := flag.NewFlagSet("kc-cert-check", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.StringVar(&cfg.BaseURL, "url", env("KEYCLOAK_URL", "https://localhost:8443"), "Keycloak address (env KEYCLOAK_URL)")
@@ -82,15 +90,16 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (C
 	fs.StringVar(&cfg.KeyFile, "key", env("CLIENT_KEY_FILE", "certs/client.key"), "client private key file (env CLIENT_KEY_FILE)")
 	fs.StringVar(&cfg.CAFile, "ca", env("CA_CERT_FILE", "certs/ca.crt"), "CA certificate file (env CA_CERT_FILE)")
 	fs.DurationVar(&cfg.Timeout, "timeout", 10*time.Second, "how long to wait before giving up")
+	fs.BoolVar(&brief, "brief", false, "print one short line instead of the full JSON report")
 
 	if err := fs.Parse(args); err != nil {
-		return Config{}, err
+		return Config{}, false, err
 	}
 	if fs.NArg() > 0 {
-		return Config{}, fmt.Errorf("unexpected argument: %s", fs.Arg(0))
+		return Config{}, false, fmt.Errorf("unexpected argument: %s", fs.Arg(0))
 	}
 	if cfg.Timeout <= 0 {
-		return Config{}, errors.New("timeout must be more than zero")
+		return Config{}, false, errors.New("timeout must be more than zero")
 	}
-	return cfg, nil
+	return cfg, brief, nil
 }
