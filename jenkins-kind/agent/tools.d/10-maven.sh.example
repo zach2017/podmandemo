@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Example tool installer: a specific Apache Maven release.
+#
+# To use it: fill in the two values below, then rename the file to 10-maven.sh
+# (only *.sh files are run). If any Maven version will do, skip this script and use
+#   AGENT_EXTRA_APT_PACKAGES="maven"
+set -euo pipefail
+
+MAVEN_VERSION="3.9.11"
+# SHA-512 of apache-maven-${MAVEN_VERSION}-bin.tar.gz, published next to the download on
+# https://maven.apache.org/download.cgi
+MAVEN_SHA512="PASTE-THE-SHA512-HERE"
+
+if [ "${MAVEN_SHA512}" = "PASTE-THE-SHA512-HERE" ]; then
+  echo "10-maven.sh: set MAVEN_SHA512 before enabling this script" >&2
+  exit 1
+fi
+
+archive="/tmp/apache-maven-${MAVEN_VERSION}-bin.tar.gz"
+curl --fail --silent --show-error --location --output "${archive}" \
+  "https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz"
+echo "${MAVEN_SHA512}  ${archive}" | sha512sum --check -
+
+mkdir -p /opt/maven
+tar -xzf "${archive}" -C /opt/maven --strip-components=1
+ln -sf /opt/maven/bin/mvn /usr/local/bin/mvn
+rm -f "${archive}"
+
+mvn --version

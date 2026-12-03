@@ -1,0 +1,69 @@
+// Pipeline of the hello-java24 sample.
+//
+// Where its settings come from:
+//   * ci/globals.properties  - global variables of this project. The first stage reads the file
+//                              and exports every key as an environment variable.
+//   * REGISTRY_* / IMAGE_*   - the platform's list of registries and images (build-config Helm
+//                              chart). They are already in the agent pod's environment when the
+//                              build starts; build.gradle.kts reads them.
+//   * agent 'gradle'         - a pod with JDK 24 and Gradle, defined in helm/jenkins-values.yaml
+//                              and built from agent/Dockerfile.
+
+pipeline {
+  agent { label 'gradle' }
+
+  options {
+    buildDiscarder(logRotator(numToKeepStr: '10'))
+    disableConcurrentBuilds()
+    timeout(time: 30, unit: 'MINUTES')
+  }
+
+  stages {
+    stage('Load global vars') {
+      steps {
+        script {
+          def globals = readProperties(file: 'ci/globals.properties')
+          for (String name : new ArrayList<String>(globals.keySet())) {
+            env.setProperty(name, globals.get(name).toString())
+          }
+          echo "Loaded ${globals.size()} global variables from ci/globals.properties: ${globals.keySet().join(', ')}"
+        }
+      }
+    }
+
+    stage('Show build config') {
+      steps {
+        sh '''
+          echo "Registries and images provided by the build-config chart:"
+          env | grep -E '^(REGISTRY|IMAGE)_' | sort
+          echo
+          java -version
+          gradle --version
+        '''
+      }
+    }
+
+    stage('Build and test') {
+      steps {
+        sh 'gradle $CI_GRADLE_ARGS -PjavaVersion=$CI_JAVA_VERSION clean build'
+      }
+      post {
+        always {
+          junit testResults: 'build/test-results/test/*.xml', allowEmptyResults: true
+        }
+      }
+    }
+
+    stage('Run') {
+      steps {
+        sh 'gradle $CI_GRADLE_ARGS -PjavaVersion=$CI_JAVA_VERSION --quiet run'
+      }
+    }
+  }
+
+  post {
+    success {
+      archiveArtifacts artifacts: env.CI_ARTIFACTS, fingerprint: true
+    }
+  }
+}

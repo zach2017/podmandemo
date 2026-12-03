@@ -1,0 +1,12 @@
+{{- $env := include "build-config.env" . | fromJson -}}
+build-config published {{ len $env }} variable(s) in namespace {{ .Release.Namespace }}:
+
+  kubectl -n {{ .Release.Namespace }} get configmap {{ include "build-config.fullname" . }}-env -o yaml
+
+Jenkins agent pods receive them through envFrom (configMapRef: {{ include "build-config.fullname" . }}-env).
+{{- if and .Values.jenkins.globalEnv.enabled $env }}
+Jenkins itself receives them as global environment variables via the ConfigMap
+{{ include "build-config.fullname" . }}-jcasc (label {{ .Values.jenkins.globalEnv.sidecarLabel }}="true").
+{{- end }}
+
+To change the list, edit your values file and run "helm upgrade" again. New agent pods see the change right away.

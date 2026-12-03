@@ -1,0 +1,187 @@
+# Values for the official Jenkins chart (https://charts.jenkins.io), written for chart 5.14.x
+# (Jenkins 2.580 LTS). The version is pinned in config/settings.env.
+
+# ---------------------------------------------------------------------------------------------
+# Not a Jenkins chart setting: a few values of our own that the configuration-as-code snippets
+# further down read through Helm templating ({{ .Values.giteaIntegration.* }}).
+# 02-install-jenkins.sh overrides them from config/settings.env.
+# ---------------------------------------------------------------------------------------------
+giteaIntegration:
+  # How Jenkins reaches Gitea inside the cluster: <service>.<namespace>.svc.cluster.local
+  internalUrl: http://gitea-http.gitea.svc.cluster.local:3000
+  # Gitea's own ROOT_URL (the address your browser uses). Webhook payloads carry this
+  # address, so Jenkins needs to know both names belong to the same server.
+  externalUrl: http://localhost:3000
+  # Organisation and repository of the sample project
+  owner: demo
+  repository: hello-java24
+
+controller:
+  # --- reachability from the laptop ----------------------------------------------------------
+  serviceType: NodePort
+  nodePort: 30080                        # overridden from config/settings.env (JENKINS_NODE_PORT)
+  jenkinsUrl: http://localhost:8080/     # overridden from config/settings.env (JENKINS_HOST_PORT)
+
+  # --- sizing for a laptop -------------------------------------------------------------------
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  javaOpts: "-XX:MaxRAMPercentage=60.0"
+  probes:
+    startupProbe:
+      failureThreshold: 60               # x 10s: allow a slow first start (chart default is 2 minutes)
+
+  # --- plugins -------------------------------------------------------------------------------
+  # The chart's own list (kubernetes, workflow-aggregator, git, configuration-as-code) stays as it
+  # is; these are added on top. No version means "newest release that fits this Jenkins".
+  # To pin a plugin write name:version (versions are listed on https://plugins.jenkins.io).
+  additionalPlugins:
+    # Git plugins
+    - gitea                              # Gitea servers, multibranch scanning, webhooks, commit statuses
+    - git-parameter                      # pick a branch / tag / revision as a build parameter
+    - basic-branch-build-strategies      # control which branches, tags and PRs build automatically
+    # Needed by the job definition and the sample pipeline below
+    - job-dsl                            # create jobs from code
+    - pipeline-utility-steps             # readProperties (global vars from a file)
+    - junit                              # publish test results
+    - pipeline-graph-view                # stage view in the UI
+
+  # --- credentials for Gitea -----------------------------------------------------------------
+  # Mounts the keys of the Kubernetes secret "gitea-credentials" (created by 02-install-jenkins.sh)
+  # so configuration-as-code can read them as ${gitea-credentials-username} / ...-password.
+  additionalExistingSecrets:
+    - name: gitea-credentials
+      keyName: username
+    - name: gitea-credentials
+      keyName: password
+
+  # --- config sidecar ------------------------------------------------------------------------
+  # Runs next to Jenkins in the controller pod. It watches for ConfigMaps labelled
+  # "jenkins-jenkins-config", copies them into Jenkins' configuration-as-code folder and
+  # triggers a reload - no restart needed. It loads the snippets below and the ConfigMap that
+  # the build-config chart publishes (image + registry list as global environment variables).
+  sidecars:
+    configAutoReload:
+      enabled: true
+
+  # --- configuration as code -----------------------------------------------------------------
+  # Each key becomes one of those labelled ConfigMaps.
+  JCasC:
+    configScripts:
+      gitea: |
+        credentials:
+          system:
+            domainCredentials:
+              - credentials:
+                  - usernamePassword:
+                      scope: GLOBAL
+                      id: gitea-credentials
+                      description: "Gitea service account (Kubernetes secret gitea-credentials)"
+                      username: "${gitea-credentials-username}"
+                      password: "${gitea-credentials-password}"
+        unclassified:
+          giteaServers:
+            servers:
+              - displayName: gitea
+                serverUrl: {{ .Values.giteaIntegration.internalUrl | quote }}
+                aliasUrl: {{ .Values.giteaIntegration.externalUrl | quote }}
+                # false: the webhook is created by 02-install-jenkins.sh, because Jenkins would
+                # register its browser address (localhost), which Gitea cannot reach from its pod.
+                manageHooks: false
+
+      sample-job: |
+        jobs:
+          - script: |
+              multibranchPipelineJob({{ .Values.giteaIntegration.repository | squote }}) {
+                displayName({{ .Values.giteaIntegration.repository | squote }})
+                description('Sample Java 24 / Gradle project from the in-cluster Gitea. One job per branch that has a Jenkinsfile.')
+                branchSources {
+                  branchSource {
+                    source {
+                      giteaSCMSource {
+                        id({{ printf "gitea-%s-%s" .Values.giteaIntegration.owner .Values.giteaIntegration.repository | squote }})
+                        serverUrl({{ .Values.giteaIntegration.internalUrl | squote }})
+                        repoOwner({{ .Values.giteaIntegration.owner | squote }})
+                        repository({{ .Values.giteaIntegration.repository | squote }})
+                        credentialsId('gitea-credentials')
+                        traits {
+                          giteaBranchDiscovery {
+                            strategyId(1)
+                          }
+                          giteaPullRequestDiscovery {
+                            strategyId(1)
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+                orphanedItemStrategy {
+                  discardOldItems {
+                    numToKeep(10)
+                  }
+                }
+                triggers {
+                  periodicFolderTrigger {
+                    interval('2m')
+                  }
+                }
+              }
+
+# ---------------------------------------------------------------------------------------------
+# Build agents: one pod per build, started on demand by the Kubernetes plugin.
+# ---------------------------------------------------------------------------------------------
+agent:
+  podName: gradle
+  # Pipelines ask for this agent with:  agent { label 'gradle' }
+  customJenkinsLabels:
+    - gradle
+    - java24
+
+  # Built from agent/Dockerfile and loaded into kind by 02-install-jenkins.sh
+  # (JDK 24 + Gradle on top of jenkins/inbound-agent). Overridden from config/settings.env.
+  image:
+    repository: kind.local/jenkins-agent-gradle
+    tag: "1.0.0"
+  alwaysPullImage: false                 # the image only exists inside the kind node
+
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+
+  # Raw pod YAML that the Kubernetes plugin merges into every agent pod.
+  # envFrom copies each key of the build-config ConfigMap (REGISTRY_*, IMAGE_*, ...) into the
+  # environment of the container when the pod starts.
+  yamlTemplate: |-
+    apiVersion: v1
+    kind: Pod
+    spec:
+      containers:
+        - name: jnlp
+          envFrom:
+            - configMapRef:
+                name: build-config-env
+                optional: true
+
+  # More build tools, option 1: bake them into the agent image (see agent/Dockerfile).
+  # More build tools, option 2: add tool containers to the pod and use them from a pipeline
+  # with  container('maven') { sh 'mvn -version' }
+  additionalContainers: []
+  #  - sideContainerName: maven
+  #    image:
+  #      repository: maven
+  #      tag: 3.9-eclipse-temurin-21
+  #    command: sleep
+  #    args: "infinity"
+
+persistence:
+  enabled: true
+  size: 8Gi

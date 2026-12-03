@@ -1,0 +1,42 @@
+# The list of container registries and images that every Jenkins build can see.
+#
+# This is the values file for the build-config chart (charts/build-config).
+# 02-install-jenkins.sh installs it; after editing, apply the change with:
+#
+#   helm --kube-context kind-jenkins -n jenkins upgrade --install build-config \
+#        charts/build-config --values config/build-config.yaml
+#
+# New agent pods get the new values in their environment immediately, and the
+# Jenkins config sidecar reloads the global variables within a few seconds.
+
+registries:
+  # name: dockerhub  ->  REGISTRY_DOCKERHUB_URL=docker.io
+  - name: dockerhub
+    url: docker.io
+  - name: ghcr
+    url: ghcr.io
+  - name: quay
+    url: quay.io
+  # Where builds would push to. Gitea has a built-in container registry, and this
+  # is its address inside the cluster. Swap in your real registry when you have one.
+  - name: internal
+    url: gitea-http.gitea.svc.cluster.local:3000
+
+images:
+  # name: java-runtime  ->  IMAGE_JAVA_RUNTIME=docker.io/library/eclipse-temurin:24-jre-noble
+  # (the sample project uses it as the base image of the Dockerfile it generates)
+  - name: java-runtime
+    registry: dockerhub
+    repository: library/eclipse-temurin
+    tag: 24-jre-noble
+  - name: java-build
+    registry: dockerhub
+    repository: library/eclipse-temurin
+    tag: 24-jdk-noble
+  # A full reference works too, for images from a registry that is not listed above.
+  - name: distroless-base
+    image: gcr.io/distroless/base-debian12:nonroot
+
+# Anything else every build should see.
+extraEnv:
+  BUILD_PLATFORM: kind-local

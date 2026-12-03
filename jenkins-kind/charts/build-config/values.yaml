@@ -1,0 +1,42 @@
+# Default values for the build-config chart.
+#
+# The actual list used by this project lives in config/build-config.yaml
+# (02-install-jenkins.sh passes it with --values). This file documents every option.
+
+# -- Override the chart name used in labels
+nameOverride: ""
+# -- Override the full resource name prefix (default: the release name)
+fullnameOverride: ""
+
+# -- Container registries. Each entry becomes the variable REGISTRY_<NAME>_URL.
+registries: []
+#  - name: dockerhub          # lower-case letters, digits and dashes
+#    url: docker.io           # host[:port][/path]; a leading http(s):// is allowed
+
+# -- Container images. Each entry becomes the variable IMAGE_<NAME>.
+images: []
+#  - name: java-runtime
+#    registry: dockerhub              # optional; must be a name from "registries"
+#    repository: library/eclipse-temurin
+#    tag: 24-jre-noble                # or  digest: sha256:...
+#  - name: distroless-base
+#    image: gcr.io/distroless/base-debian12:nonroot   # or write the full reference yourself
+
+# -- Any other variables every build should see, as NAME: value
+extraEnv: {}
+#  ARTIFACT_RETENTION_DAYS: "14"
+
+# -- Prefixes of the generated variable names
+envPrefix:
+  registries: REGISTRY_
+  images: IMAGE_
+
+jenkins:
+  globalEnv:
+    # -- Also publish the variables as Jenkins global environment variables.
+    # The Jenkins chart's config-reload sidecar picks the ConfigMap up and applies
+    # it without a restart, so a "helm upgrade" of this chart is live in seconds.
+    enabled: true
+    # -- Label key the sidecar watches: "<Jenkins release full name>-jenkins-config".
+    # For a release called "jenkins" that is "jenkins-jenkins-config".
+    sidecarLabel: jenkins-jenkins-config

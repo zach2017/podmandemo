@@ -1,0 +1,21 @@
+{{- /*
+One key per variable. Jenkins agent pods load the whole ConfigMap with
+
+  envFrom:
+    - configMapRef:
+        name: <release>-env
+
+(see agent.yamlTemplate in helm/jenkins-values.yaml), so every new agent pod
+starts with the current list in its environment.
+*/ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "build-config.fullname" . }}-env
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "build-config.labels" . | nindent 4 }}
+data:
+  {{- range $name, $value := include "build-config.env" . | fromJson }}
+  {{ $name }}: {{ $value | quote }}
+  {{- end }}

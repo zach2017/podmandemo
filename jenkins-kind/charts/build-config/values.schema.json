@@ -1,0 +1,100 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "build-config values",
+  "type": "object",
+  "definitions": {
+    "entryName": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+      "description": "Lower-case letters, digits and dashes. Becomes part of the variable name."
+    },
+    "envVarName": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+    }
+  },
+  "properties": {
+    "nameOverride": { "type": "string" },
+    "fullnameOverride": { "type": "string" },
+    "registries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "url"],
+        "properties": {
+          "name": { "$ref": "#/definitions/entryName" },
+          "url": {
+            "type": "string",
+            "pattern": "^(https?://)?[A-Za-z0-9][A-Za-z0-9._:/_-]*$",
+            "description": "Registry address, e.g. docker.io or registry.example.com:5000/team"
+          }
+        }
+      }
+    },
+    "images": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": { "$ref": "#/definitions/entryName" },
+          "image": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^\\s$]+$",
+            "description": "Full image reference. Use this OR repository (+ registry, tag/digest)."
+          },
+          "registry": { "$ref": "#/definitions/entryName" },
+          "repository": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+([._/-][a-z0-9]+)*$"
+          },
+          "tag": {
+            "type": ["string", "number"],
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^sha256:[a-f0-9]{64}$"
+          }
+        },
+        "oneOf": [
+          { "required": ["image"] },
+          { "required": ["repository"] }
+        ]
+      }
+    },
+    "extraEnv": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/definitions/envVarName" },
+      "additionalProperties": { "type": ["string", "number", "boolean"] }
+    },
+    "envPrefix": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "registries": { "$ref": "#/definitions/envVarName" },
+        "images": { "$ref": "#/definitions/envVarName" }
+      }
+    },
+    "jenkins": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "globalEnv": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "sidecarLabel": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9]([A-Za-z0-9._/-]*[A-Za-z0-9])?$"
+            }
+          }
+        }
+      }
+    }
+  }
+}

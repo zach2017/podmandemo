@@ -1,0 +1,31 @@
+{{- /*
+The same variables as Jenkins "Global properties > Environment variables".
+
+The label below is what the config-reload sidecar of the Jenkins Helm chart
+watches for. The sidecar copies the file into Jenkins' configuration-as-code
+folder and triggers a reload, so changes arrive without restarting Jenkins.
+
+Note: Jenkins configuration-as-code expands ${...} in values. Registry and image
+names never contain that, but write ^${...} if an extraEnv value ever needs it.
+*/ -}}
+{{- $env := include "build-config.env" . | fromJson }}
+{{- if and .Values.jenkins.globalEnv.enabled $env }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "build-config.fullname" . }}-jcasc
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "build-config.labels" . | nindent 4 }}
+    {{ .Values.jenkins.globalEnv.sidecarLabel }}: "true"
+data:
+  {{ include "build-config.fullname" . }}.yaml: |
+    jenkins:
+      globalNodeProperties:
+        - envVars:
+            env:
+              {{- range $name, $value := $env }}
+              - key: {{ $name | quote }}
+                value: {{ $value | quote }}
+              {{- end }}
+{{- end }}
