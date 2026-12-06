@@ -1,0 +1,114 @@
+---
+# 1. OS user ------------------------------------------------------------------
+- name: Create application group
+  ansible.builtin.group:
+    name: "{{ app_group }}"
+    gid: "{{ app_uid }}"
+    system: true
+
+- name: Create application user (no login shell)
+  ansible.builtin.user:
+    name: "{{ app_user }}"
+    uid: "{{ app_uid }}"
+    group: "{{ app_group }}"
+    home: "{{ app_home }}"
+    create_home: false
+    shell: /usr/sbin/nologin
+    system: true
+
+# 2. Directories --------------------------------------------------------------
+- name: Create application directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ app_user }}"
+    group: "{{ app_group }}"
+    mode: "{{ item.mode }}"
+  loop: "{{ app_dirs }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+# 3. Application jar ----------------------------------------------------------
+- name: Install application jar
+  ansible.builtin.copy:
+    src: "{{ app_jar_src }}"
+    dest: "{{ app_home }}/lib/{{ app_name }}.jar"
+    owner: "{{ app_user }}"
+    group: "{{ app_group }}"
+    mode: "0644"
+
+# 4. Certificates -------------------------------------------------------------
+- name: Install certificates and keys
+  when: app_install_certs | bool
+  ansible.builtin.copy:
+    src: "{{ cert_src_dir }}/{{ item.src }}"
+    dest: "{{ app_home }}/certs/{{ item.src }}"
+    owner: "{{ app_user }}"
+    group: "{{ app_group }}"
+    mode: "{{ item.mode }}"
+  loop: "{{ app_cert_files }}"
+  loop_control:
+    label: "{{ item.src }}"
+
+- name: Trust the local CA in the JVM truststore
+  when: app_trust_local_ca | bool and app_install_certs | bool
+  block:
+    - name: Check whether the CA is already in cacerts
+      ansible.builtin.command:
+        cmd: keytool -list -cacerts -storepass {{ jvm_cacerts_password }} -alias {{ app_ca_alias }}
+      register: ca_check
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    - name: Import the CA into cacerts
+      ansible.builtin.command:
+        cmd: >-
+          keytool -importcert -noprompt -cacerts
+          -storepass {{ jvm_cacerts_password }}
+          -alias {{ app_ca_alias }}
+          -file {{ app_home }}/certs/ca.crt
+      when: ca_check.rc != 0
+      changed_when: true
+      no_log: true
+
+# 5. Configuration ------------------------------------------------------------
+- name: Render application.yml
+  ansible.builtin.template:
+    src: application.yml.j2
+    dest: "{{ app_home }}/config/application.yml"
+    owner: "{{ app_user }}"
+    group: "{{ app_group }}"
+    mode: "0640"
+
+- name: Render start script
+  ansible.builtin.template:
+    src: start.sh.j2
+    dest: "{{ app_home }}/bin/start.sh"
+    owner: root
+    group: root
+    mode: "0755"
+
+# 6. Sanity checks ------------------------------------------------------------
+- name: Verify the keystore opens with the configured password
+  when: app_install_certs | bool
+  ansible.builtin.command:
+    cmd: >-
+      keytool -list -storetype PKCS12
+      -keystore {{ app_home }}/certs/app-keystore.p12
+      -storepass {{ keystore_password }} -alias app-tls
+  changed_when: false
+  no_log: true
+
+- name: Show Java version in the image
+  ansible.builtin.command: java -version
+  register: java_version
+  changed_when: false
+
+- name: Summary
+  ansible.builtin.debug:
+    msg:
+      - "{{ java_version.stderr_lines | select('search', ' version ') | first | default('java ?') }}"
+      - "App URL:         {{ app_public_url }}/"
+      - "SP entity ID:    {{ saml_sp_entity_id }}"
+      - "IdP metadata:    {{ saml_idp_metadata_url }}"

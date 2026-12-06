@@ -1,0 +1,32 @@
+---
+# -----------------------------------------------------------------------------
+# Shared variables. Values that also matter to the shell scripts are read
+# from the environment (env.sh) so there is one source of truth.
+# Per-environment overrides: see docs/scenarios.md ("Multiple environments").
+# -----------------------------------------------------------------------------
+project_root: /work
+cert_src_dir: "{{ project_root }}/certs"
+app_jar_src: "{{ project_root }}/app/target/saml-demo-app.jar"
+
+# Public URLs (as seen by the browser)
+app_host: "{{ lookup('ansible.builtin.env', 'APP_HOST', default='localhost') }}"
+app_public_port: "{{ lookup('ansible.builtin.env', 'APP_PORT', default='8443') }}"
+app_public_url: "https://{{ app_host }}:{{ app_public_port }}"
+
+keycloak_host: "{{ lookup('ansible.builtin.env', 'KEYCLOAK_HOST', default='localhost') }}"
+keycloak_public_port: "{{ lookup('ansible.builtin.env', 'KEYCLOAK_PORT', default='8180') }}"
+keycloak_container: "{{ lookup('ansible.builtin.env', 'KEYCLOAK_CONTAINER', default='saml-demo-keycloak') }}"
+keycloak_realm: "{{ lookup('ansible.builtin.env', 'KEYCLOAK_REALM', default='demo') }}"
+
+# SAML wiring - both sides (app + Keycloak) are rendered from these values
+saml_registration_id: keycloak
+saml_sp_entity_id: "{{ app_public_url }}/saml2/service-provider-metadata/{{ saml_registration_id }}"
+saml_acs_url: "{{ app_public_url }}/login/saml2/sso/{{ saml_registration_id }}"
+saml_slo_url: "{{ app_public_url }}/logout/saml2/slo"
+# The app fetches IdP metadata over the Docker network (container name):
+saml_idp_metadata_url: "http://{{ keycloak_container }}:8080/realms/{{ keycloak_realm }}/protocol/saml/descriptor"
+
+# Secrets (dev defaults). Use Ansible Vault for real ones - see docs/scenarios.md
+keystore_password: "{{ lookup('ansible.builtin.env', 'KEYSTORE_PASSWORD', default='changeit') }}"
+demo_user: "{{ lookup('ansible.builtin.env', 'DEMO_USER', default='demo') }}"
+demo_password: "{{ lookup('ansible.builtin.env', 'DEMO_PASSWORD', default='demo123') }}"

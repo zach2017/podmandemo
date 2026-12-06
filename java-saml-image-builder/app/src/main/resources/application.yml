@@ -1,0 +1,14 @@
+# Packaged defaults. Environment-specific settings (TLS keystore, SAML
+# registration) are rendered by Ansible into /opt/app/config/application.yml
+# and loaded with --spring.config.additional-location.
+spring:
+  application:
+    name: saml-demo-app
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  shutdown: graceful
+  error:
+    include-message: never

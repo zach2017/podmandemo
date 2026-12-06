@@ -1,0 +1,84 @@
+{
+  "realm": {{ keycloak_realm | to_json }},
+  "displayName": {{ realm_display_name | to_json }},
+  "enabled": true,
+  "sslRequired": "external",
+  "roles": {
+    "realm": [
+{% for role in realm_roles %}
+      { "name": {{ role | to_json }} }{{ "," if not loop.last else "" }}
+{% endfor %}
+    ]
+  },
+  "users": [
+{% for u in realm_users %}
+    {
+      "username": {{ u.username | to_json }},
+      "enabled": true,
+      "email": {{ u.email | to_json }},
+      "emailVerified": true,
+      "firstName": {{ u.first_name | to_json }},
+      "lastName": {{ u.last_name | to_json }},
+      "credentials": [
+        { "type": "password", "value": {{ u.password | to_json }}, "temporary": false }
+      ],
+      "realmRoles": {{ u.roles | to_json }}
+    }{{ "," if not loop.last else "" }}
+{% endfor %}
+  ],
+  "clients": [
+    {
+      "clientId": {{ saml_sp_entity_id | to_json }},
+      "name": "Spring Boot SAML demo app",
+      "protocol": "saml",
+      "enabled": true,
+      "frontchannelLogout": true,
+      "baseUrl": {{ (app_public_url ~ '/') | to_json }},
+      "redirectUris": [ {{ (app_public_url ~ '/*') | to_json }} ],
+      "defaultClientScopes": [],
+      "optionalClientScopes": [],
+      "attributes": {
+        "saml.authnstatement": "true",
+        "saml.server.signature": "true",
+        "saml.assertion.signature": "true",
+        "saml.signature.algorithm": "RSA_SHA256",
+        "saml_signature_canonicalization_method": "http://www.w3.org/2001/10/xml-exc-c14n#",
+        "saml.client.signature": "true",
+        "saml.signing.certificate": {{ saml_sp_cert_body | to_json }},
+        "saml.encrypt": "false",
+        "saml.force.post.binding": "true",
+        "saml_force_name_id_format": "true",
+        "saml_name_id_format": "username",
+        "saml_assertion_consumer_url_post": {{ saml_acs_url | to_json }},
+        "saml_single_logout_service_url_post": {{ saml_slo_url | to_json }},
+        "saml_single_logout_service_url_redirect": {{ saml_slo_url | to_json }}
+      },
+      "protocolMappers": [
+        {
+          "name": "email",
+          "protocol": "saml",
+          "protocolMapper": "saml-user-property-mapper",
+          "config": { "user.attribute": "email", "attribute.name": "email", "friendly.name": "email", "attribute.nameformat": "Basic" }
+        },
+        {
+          "name": "firstName",
+          "protocol": "saml",
+          "protocolMapper": "saml-user-property-mapper",
+          "config": { "user.attribute": "firstName", "attribute.name": "firstName", "friendly.name": "givenName", "attribute.nameformat": "Basic" }
+        },
+        {
+          "name": "lastName",
+          "protocol": "saml",
+          "protocolMapper": "saml-user-property-mapper",
+          "config": { "user.attribute": "lastName", "attribute.name": "lastName", "friendly.name": "surname", "attribute.nameformat": "Basic" }
+        },
+        {
+          "name": "roles",
+          "protocol": "saml",
+          "protocolMapper": "saml-role-list-mapper",
+          "config": { "single": "true", "attribute.name": "Role", "friendly.name": "Role", "attribute.nameformat": "Basic" }
+        }
+      ]
+    }
+  ]
+}

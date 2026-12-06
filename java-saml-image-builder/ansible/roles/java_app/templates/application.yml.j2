@@ -1,0 +1,65 @@
+# {{ ansible_managed }}
+# Rendered by the java_app Ansible role. Overrides app/src/main/resources/application.yml.
+
+server:
+  port: {{ app_internal_port }}
+  ssl:
+    enabled: true
+    bundle: server
+  servlet:
+    session:
+      cookie:
+        secure: true
+        http-only: true
+        # The IdP POSTs the SAML response back cross-site; a Lax cookie would
+        # be dropped and the login would fail ("InResponseTo" error).
+        same-site: none
+
+spring:
+  ssl:
+    bundle:
+      jks:
+        server:
+          key:
+            alias: app-tls
+          keystore:
+            location: file:{{ app_home }}/certs/app-keystore.p12
+            password: "{{ keystore_password }}"
+            type: PKCS12
+
+  security:
+    saml2:
+      relyingparty:
+        registration:
+          {{ saml_registration_id }}:
+            entity-id: "{{ saml_sp_entity_id }}"
+            acs:
+              location: "{{ saml_acs_url }}"
+              binding: POST
+            signing:
+              credentials:
+                - private-key-location: file:{{ app_home }}/certs/saml-sp.key
+                  certificate-location: file:{{ app_home }}/certs/saml-sp.crt
+            singlelogout:
+              url: "{{ saml_slo_url }}"
+              response-url: "{{ saml_slo_url }}"
+              binding: POST
+            assertingparty:
+              metadata-uri: "{{ saml_idp_metadata_url }}"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  file:
+    name: {{ app_home }}/logs/{{ app_name }}.log
+  level:
+    root: {{ app_log_level }}
+    org.springframework.security.saml2: {{ app_saml_log_level }}

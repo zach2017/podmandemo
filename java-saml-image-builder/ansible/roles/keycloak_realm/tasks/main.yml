@@ -1,0 +1,33 @@
+---
+- name: Read the SAML SP signing certificate
+  ansible.builtin.set_fact:
+    # Keycloak wants the base64 body only (no BEGIN/END lines, no newlines)
+    saml_sp_cert_body: >-
+      {{ lookup('ansible.builtin.file', saml_sp_cert_file)
+         | regex_replace('-----(BEGIN|END) CERTIFICATE-----', '')
+         | regex_replace('\s+', '') }}
+
+- name: Ensure output directory exists
+  ansible.builtin.file:
+    path: "{{ realm_output_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Render realm import file
+  ansible.builtin.template:
+    src: realm.json.j2
+    dest: "{{ realm_output_dir }}/{{ keycloak_realm }}-realm.json"
+    mode: "0644"
+
+- name: Validate rendered JSON
+  ansible.builtin.assert:
+    that:
+      - (lookup('ansible.builtin.file', realm_output_dir ~ '/' ~ keycloak_realm ~ '-realm.json') | from_json).realm == keycloak_realm
+    quiet: true
+
+- name: Show SAML client that was registered
+  ansible.builtin.debug:
+    msg:
+      - "Realm:      {{ keycloak_realm }}"
+      - "Client ID:  {{ saml_sp_entity_id }}"
+      - "ACS URL:    {{ saml_acs_url }}"

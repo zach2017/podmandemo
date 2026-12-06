@@ -1,0 +1,8 @@
+---
+# Renders build/keycloak/<realm>-realm.json, which Keycloak imports at startup.
+# Runs locally inside the Ansible runner (no remote host involved).
+- name: Render Keycloak realm for the SAML app
+  hosts: localhost
+  gather_facts: false
+  roles:
+    - keycloak_realm

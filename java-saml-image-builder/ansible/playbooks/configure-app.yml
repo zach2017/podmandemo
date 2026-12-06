@@ -1,0 +1,10 @@
+---
+# Installs and configures the Spring Boot app inside the build container.
+# The container is then committed as the app image (scripts/06-*.sh).
+- name: Install and configure the Java 25 Spring Boot SAML app
+  # default: the build container. Use -e target=localhost to configure the
+  # machine Ansible runs on (e.g. inside a Dockerfile RUN, docs/scenarios.md #6)
+  hosts: "{{ target | default('app_build') }}"
+  gather_facts: false
+  roles:
+    - java_app

@@ -1,0 +1,11 @@
+#!/bin/sh
+# {{ ansible_managed }}
+# Container entrypoint (CMD). Extra JVM flags can be passed at run time:
+#   docker run -e JAVA_OPTS_EXTRA="-Xlog:gc" ...
+set -eu
+cd {{ app_home }}
+# shellcheck disable=SC2086
+exec java {{ app_java_opts }} ${JAVA_OPTS_EXTRA:-} \
+  -jar {{ app_home }}/lib/{{ app_name }}.jar \
+  --spring.config.additional-location=file:{{ app_home }}/config/ \
+  "$@"

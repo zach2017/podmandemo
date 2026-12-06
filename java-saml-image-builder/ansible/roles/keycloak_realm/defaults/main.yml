@@ -1,0 +1,24 @@
+---
+realm_output_dir: "{{ project_root }}/build/keycloak"
+realm_display_name: "SAML Demo"
+saml_sp_cert_file: "{{ cert_src_dir }}/saml-sp.crt"
+
+# Realm roles; sent to the app in the SAML "Role" attribute
+realm_roles:
+  - app-user
+  - app-admin
+
+# Users created in the realm (dev only!)
+realm_users:
+  - username: "{{ demo_user }}"
+    password: "{{ demo_password }}"
+    email: demo@example.com
+    first_name: Demo
+    last_name: User
+    roles: [app-user]
+  - username: demo-admin
+    password: "{{ demo_password }}"
+    email: admin@example.com
+    first_name: Demo
+    last_name: Admin
+    roles: [app-user, app-admin]
