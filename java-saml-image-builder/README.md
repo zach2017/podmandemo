@@ -39,7 +39,9 @@ Run them one by one to see what each does. Every script is short and commented.
 | 7 | `07-run-app.sh` | Runs the app image on HTTPS with a health check | container |
 | 8 | `08-verify.sh` | Smoke tests + login instructions | – |
 
-Re-running any step is safe. Changed the certs? Re-run 5, 6 and 7.
+Re-running any step is safe, and steps build missing images automatically
+(e.g. step 3 builds the Ansible image if you skipped step 2). Changed the certs? Re-run 5, 6 and 7.
+Behind a proxy? Set `DOCKER_BUILD_OPTS` in `env.sh` (docs/scenarios.md #13).
 
 ## Layout
 

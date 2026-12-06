@@ -241,9 +241,15 @@ If nginx/Traefik/an ALB terminates TLS at `https://app.example.com`:
   (`JAVA_BASE_IMAGE`, `MAVEN_IMAGE`, `ANSIBLE_PYTHON_IMAGE`, `KEYCLOAK_IMAGE`).
 - Maven: put a `settings.xml` with your Nexus/Artifactory mirror in `.m2/` (it's mounted
   as the Maven home). The mirror must also proxy `build.shibboleth.net` (OpenSAML).
-- pip/galaxy in the runner: pass `--build-arg HTTP_PROXY=...` in step 2, or use
-  `PIP_INDEX_URL` and a galaxy server in `ansible.cfg`.
-- Base image `apt-get`: add `--build-arg http_proxy=...` in step 1.
+- Proxy for the image builds (steps 1-2): set it once in `DOCKER_BUILD_OPTS`, e.g.
+  `DOCKER_BUILD_OPTS="--build-arg http_proxy=http://proxy:3128 --build-arg https_proxy=http://proxy:3128"`.
+  If the proxy only listens on the host's 127.0.0.1, use `DOCKER_BUILD_OPTS="--network host"`.
+- TLS-inspecting proxy: the build containers must trust its CA, or pip fails with
+  `CERTIFICATE_VERIFY_FAILED`. Use a base image that already trusts your CA
+  (point `ANSIBLE_PYTHON_IMAGE` / `JAVA_BASE_IMAGE` at it), or add a step that copies the CA
+  and sets `PIP_CERT`.
+- No access to Ansible Galaxy: put the collection tarballs in
+  `docker/ansible-runner/collections/` (see the README there); step 2 then installs offline.
 
 ## 14. OIDC instead of SAML
 

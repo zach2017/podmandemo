@@ -5,7 +5,8 @@
 source "$(dirname "$0")/lib/common.sh"
 
 log "Building Ansible runner image ${ANSIBLE_IMAGE}"
-docker build \
+# shellcheck disable=SC2086  # DOCKER_BUILD_OPTS is intentionally word-split
+docker build ${DOCKER_BUILD_OPTS} \
   --build-arg "PYTHON_IMAGE=${ANSIBLE_PYTHON_IMAGE}" \
   --build-arg "ANSIBLE_CORE_VERSION=${ANSIBLE_CORE_VERSION}" \
   -t "${ANSIBLE_IMAGE}" \

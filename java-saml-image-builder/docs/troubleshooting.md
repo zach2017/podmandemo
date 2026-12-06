@@ -23,6 +23,9 @@ A browser extension such as *SAML-tracer* shows the actual SAML messages.
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
+| Step 2: `No matching distribution found for ansible-core==...` | That ansible-core needs a newer Python than the runner's base image (2.22 needs 3.13+) | Upgrade them together: check the "Requires: Python" line for that version on PyPI and set `ANSIBLE_PYTHON_IMAGE` to match |
+| Step 2: `CERTIFICATE_VERIFY_FAILED` in pip | TLS-inspecting proxy | docs/scenarios.md #13 |
+| Step 2: `Unknown error when attempting to call Galaxy` | No access to galaxy.ansible.com | Offline tarballs, docs/scenarios.md #13 |
 | Step 6: `Error connecting: Error while fetching server API version` | Runner can't reach the Docker socket | Check `DOCKER_SOCK` (rootless/Podman: docs/scenarios.md #12) |
 | Ansible ignores `ansible.cfg` ("world writable directory") | Project on a world-writable mount (WSL `/mnt/c`, some shares) | Scripts already set `ANSIBLE_CONFIG`; better: move the project into the Linux filesystem |
 | `Permission denied` writing `certs/` or `build/` | Files created as root by an older run | `sudo chown -R "$(id -u):$(id -g)" certs build` |

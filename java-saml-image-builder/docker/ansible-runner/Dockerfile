@@ -4,7 +4,7 @@
 #    Docker socket, so no docker CLI or SSH is needed)
 #  - openssl for certificate generation
 # -----------------------------------------------------------------------------
-ARG PYTHON_IMAGE=python:3.12-slim-bookworm
+ARG PYTHON_IMAGE=python:3.13-slim-trixie
 FROM ${PYTHON_IMAGE}
 
 ARG ANSIBLE_CORE_VERSION=2.22.1
@@ -19,10 +19,18 @@ RUN pip install --no-cache-dir \
       "docker>=7.1" \
       "requests"
 
+# Collections: from Ansible Galaxy, or offline from collections/*.tar.gz
+# when that folder has tarballs (air-gapped builds, docs/scenarios.md #13).
 COPY requirements.yml /tmp/requirements.yml
-RUN ansible-galaxy collection install -r /tmp/requirements.yml \
-      -p /usr/share/ansible/collections \
- && rm /tmp/requirements.yml
+COPY collections/ /tmp/collections/
+RUN set -e; \
+    if ls /tmp/collections/*.tar.gz >/dev/null 2>&1; then \
+      ansible-galaxy collection install /tmp/collections/*.tar.gz -p /usr/share/ansible/collections; \
+    else \
+      ansible-galaxy collection install -r /tmp/requirements.yml -p /usr/share/ansible/collections; \
+    fi; \
+    rm -rf /tmp/requirements.yml /tmp/collections; \
+    ansible-galaxy collection list community.docker
 
 ENV ANSIBLE_FORCE_COLOR=1 \
     ANSIBLE_LOCAL_TEMP=/tmp/.ansible/tmp \

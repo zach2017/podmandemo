@@ -7,7 +7,7 @@
 # shellcheck source=lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
 
-require_image "$BASE_IMAGE" "scripts/01-build-base-image.sh"
+ensure_image "$BASE_IMAGE" "scripts/01-build-base-image.sh"
 [[ -f "${ROOT_DIR}/app/target/saml-demo-app.jar" ]] || die "Jar missing. Run 04-build-app.sh first."
 [[ -f "${ROOT_DIR}/certs/app-keystore.p12" ]]      || die "Certs missing. Run 03-create-certs.sh first."
 

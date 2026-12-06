@@ -8,9 +8,13 @@
 # --- Upstream images (pin these; bump deliberately) --------------------------
 export JAVA_BASE_IMAGE="${JAVA_BASE_IMAGE:-eclipse-temurin:25-jre-noble}"
 export MAVEN_IMAGE="${MAVEN_IMAGE:-maven:3.9-eclipse-temurin-25}"
-export ANSIBLE_PYTHON_IMAGE="${ANSIBLE_PYTHON_IMAGE:-python:3.12-slim-bookworm}"
+export ANSIBLE_PYTHON_IMAGE="${ANSIBLE_PYTHON_IMAGE:-python:3.13-slim-trixie}"
 export ANSIBLE_CORE_VERSION="${ANSIBLE_CORE_VERSION:-2.22.1}"
 export KEYCLOAK_IMAGE="${KEYCLOAK_IMAGE:-quay.io/keycloak/keycloak:26.8.2}"
+
+# Extra options for "docker build" in steps 1-2, e.g. behind a proxy:
+#   DOCKER_BUILD_OPTS="--network host"  or  "--build-arg https_proxy=http://proxy:3128"
+export DOCKER_BUILD_OPTS="${DOCKER_BUILD_OPTS:-}"
 
 # --- Images this project builds -----------------------------------------------
 export IMAGE_PREFIX="${IMAGE_PREFIX:-saml-demo}"

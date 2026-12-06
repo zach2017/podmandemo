@@ -23,6 +23,15 @@ require_image() {
   docker image inspect "$1" >/dev/null 2>&1 || die "Image $1 not found. Run $2 first."
 }
 
+# ensure_image <image> <build-script>: build the image if it is missing, so
+# any step can be run on its own.
+ensure_image() {
+  if ! docker image inspect "$1" >/dev/null 2>&1; then
+    warn "Image $1 not found - building it now with $2"
+    "${ROOT_DIR}/$2" || die "Building $1 failed"
+  fi
+}
+
 _runner_env_args() {
   local v
   for v in "${RUNNER_ENV_VARS[@]}"; do printf -- '-e\n%s\n' "$v"; done
@@ -31,7 +40,7 @@ _runner_env_args() {
 # Run a command in the Ansible runner as YOUR uid, so generated files
 # (certs, realm JSON) are owned by you. No Docker socket access.
 runner_as_user() {
-  require_image "$ANSIBLE_IMAGE" "scripts/02-build-ansible-image.sh"
+  ensure_image "$ANSIBLE_IMAGE" "scripts/02-build-ansible-image.sh"
   local env_args; mapfile -t env_args < <(_runner_env_args)
   docker run --rm \
     --user "$(id -u):$(id -g)" -e HOME=/tmp -e USER=runner -e ANSIBLE_REMOTE_TEMP=/tmp/.ansible/remote \
@@ -43,7 +52,7 @@ runner_as_user() {
 # Run a command in the Ansible runner WITH the Docker socket mounted, so the
 # community.docker.docker_api connection can reach other containers.
 runner_with_docker() {
-  require_image "$ANSIBLE_IMAGE" "scripts/02-build-ansible-image.sh"
+  ensure_image "$ANSIBLE_IMAGE" "scripts/02-build-ansible-image.sh"
   local env_args; mapfile -t env_args < <(_runner_env_args)
   docker run --rm \
     "${env_args[@]}" -e ANSIBLE_CONFIG=/work/ansible/ansible.cfg \
