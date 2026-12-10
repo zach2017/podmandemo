@@ -1,0 +1,24 @@
+The updated `helm-duplicate-keys-demo.zip` adds three new ways to see what the templates generate, plus a README section with eight commands you can point at your own chart. As before, I tested these with a stand-in renderer, not real Helm, so line numbers will shift slightly on your machine.
+
+**New `demo.sh` modes**
+
+- `./demo.sh show` prints the rendered YAML with line numbers and marks each duplicate:
+
+  ```
+   8    team: platform   <-- first defined here
+   9    tier: backend
+  10    team: "payments"   <-- DUPLICATE of line 8
+  ```
+
+- `./demo.sh helpers` prints only the raw text each helper produces. A new `templates/debug-helpers.yaml` puts it in a ConfigMap as a plain string, so you can read it even when it's invalid YAML. You can copy that file into your own chart and change the helper names.
+- `./demo.sh diff` compares the broken render with the fixed one.
+
+**Plain Helm commands (in the README)**
+
+- One template only: `helm template ... --show-only templates/deployment.yaml`
+- When Helm fails with a YAML parse error: add `--debug` to print the generated text anyway.
+- What an upgrade would send: `helm upgrade --install ... --dry-run --debug`
+- What's deployed now: `helm get manifest RELEASE`, and `helm get values RELEASE --all` for the values behind it.
+- Quick search: `grep -n "team:" out.yaml` lists every line that sets one key.
+
+**One trap:** don't look for repeated label keys with `kubectl get -o yaml`. The cluster only stores one of them, so the duplicate has already vanished. Repeated env names do still show there.
