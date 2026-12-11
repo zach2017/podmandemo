@@ -1,3 +1,104 @@
+List of things required for Black Duck (Black Duck SCA / Hub) installation with Helm on Kubernetes, comparing K8s 1.24 vs 1.26, plus potential database import/restore issues.
+Official Black Duck documentation states a minimum of Kubernetes 1.16+ (some docs say 1.17+) and Helm 3 (Helm 3.5.4+ referenced). Both 1.24 and 1.26 are fully supported with no Black Duck-specific differences documented between them.
+Core Prerequisites (same for 1.24 and 1.26)
+Item
+Details / Requirements
+Notes for 1.24 vs 1.26
+Kubernetes cluster
+1.16+ (1.24 and 1.26 both fine)
+1.24 removed dockershim — use containerd or CRI-O. No other BD-specific impact.
+Helm
+Helm 3 (recommended ≥ 3.5.4)
+Use a Helm version whose Kubernetes client is compatible with your cluster (check Helm version skew policy). Newer Helm works with both.
+kubectl
+Matching cluster version
+Standard
+StorageClass + Persistent Volumes
+Must support PVs; reclaimPolicy = Retain (critical)
+Same. AzureFile (non-CSI) needs a custom StorageClass for RabbitMQ (SMB mount permission issues).
+PostgreSQL
+External (recommended for production) or internal
+See database section below
+Resources (CPU/Memory/IOPS)
+Use official size files (e.g. sizes-gen04/ or sizes-gen05/ such as 120sph.yaml)
+Same. Example (120sph tier): ~15 cores + 72 GB total (services + PostgreSQL). Scale by scans/hour.
+Ingress / Exposure
+NodePort (default), LoadBalancer, or Ingress (NGINX recommended)
+Same
+Optional but common
+Custom TLS secret for webserver; imagePullSecrets (air-gapped); Black Duck Alert
+Same
+Typical install flow (same on both K8s versions):
+helm repo add blackduck https://repo.blackduck.com/cloudnative   # or the artifactory URL
+helm pull blackduck/blackduck -d  --untar
+kubectl create ns bd
+# Edit values.yaml + size file (e.g. sizes-gen05/120sph.yaml)
+# Important: do NOT use --wait on helm install (post-install postgres-init job will hang otherwise)
+helm install bd  -n bd -f values.yaml -f sizes-gen05/120sph.yaml
+Database Configuration (External vs Internal)
+	•	External PostgreSQL (default, recommended for production):
+	◦	Preferred versions: PostgreSQL 16 for new installs; PG 15 also supported. Internal container moved to PG 15 in recent releases.
+	◦	Required extensions: hstore and pgcrypto. If using Black Duck Alert: also uuid-ossp.
+	◦	Important setting: standard_conforming_strings = off.
+	◦	Create an empty bds_hub database.
+	◦	Configure in values.yaml: postgres.isExternal: true, host, admin/user credentials (or use a Kubernetes secret).
+	•	Internal PostgreSQL:
+	◦	Set postgres.isExternal: false.
+	◦	Chart deploys the PostgreSQL container + PVC.
+Potential Database Import / Restore Issues
+These are the most common problems when migrating or importing a database (from Docker Swarm, older BD, or another cluster):
+	1	Must start with an empty database — Do not restore into a running or partially initialized bds_hub. Stop Black Duck completely before restore.
+	2	Extensions missing — Pre-create hstore, pgcrypto (and uuid-ossp for Alert). Init/upgrade jobs fail without them.
+	3	PostgreSQL version / migration issues:
+	◦	Upgrades from very old versions (PG 9.6 or 11) use a special blackduck-postgres-upgrader container that rearranges the data directory and changes UID (often to 1001).
+	◦	Newer Black Duck versions expect higher PG versions. Direct jumps from very old BD releases may require intermediate upgrades.
+	◦	Ownership of objects changed to blackduck_user in recent releases.
+	4	Backup both database and storage:
+	◦	Database alone is not enough — also backup the uploads/storage volume (uploads.tgz or PV snapshot).
+	◦	Restore both before starting the new instance.
+	5	UID / volume ownership problems (especially internal PG or upgrades):
+	◦	Upgrade jobs and postgres containers expect matching UID on the data volume (historically UID 26; newer often 1001).
+	◦	On plain Kubernetes the upgrader may run as root; on OpenShift it expects the same UID as the volume owner.
+	6	Other common failures:
+	◦	standard_conforming_strings not set to off.
+	◦	Insufficient disk space during migration (need ~10% extra).
+	◦	Antivirus scanning the PostgreSQL data directory (causes file lock / “could not read block” corruption errors).
+	◦	Using --wait on helm install (install never completes because of post-install hooks).
+	◦	Credential secret format incorrect when not using Helm-managed secrets.
+Recommended restore approach (high level):
+	•	Dump with pg_dump (plain or custom format).
+	•	On target: create empty bds_hub + required extensions.
+	•	Restore with pg_restore or psql.
+	•	Restore storage volume.
+	•	Then deploy/upgrade Black Duck via Helm pointing at the restored DB.
+Summary: 1.24 vs 1.26
+Aspect
+K8s 1.24
+K8s 1.26
+Difference for Black Duck
+Official support
+Yes
+Yes
+None
+Helm chart behavior
+Identical
+Identical
+None
+Storage / PV requirements
+Same
+Same
+None
+PostgreSQL / DB import issues
+Same
+Same
+None
+Runtime notes
+Dockershim removed
+Same
+Use containerd/CRI-O on both
+Bottom line: The installation checklist and database import caveats are effectively identical between Kubernetes 1.24 and 1.26. Focus on proper StorageClass (Retain), PostgreSQL version + extensions, and complete backup of both database and storage volume when migrating.
+
+
 # Bitbucket Data Center on Kubernetes: finding the cause of intermittent 5xx
 
 Four shell scripts that answer one question: when Bitbucket returns a 500, was it
